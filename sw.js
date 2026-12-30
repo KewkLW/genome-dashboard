@@ -1,8 +1,17 @@
 // Bump on every release. Pages are network-first, so fixes reach returning visitors.
-const CACHE_NAME = 'genome-dashboard-v2';
+const CACHE_NAME = 'genome-dashboard-v3';
 const ASSETS = [
   './',
   './index.html',
+  './modules/index.mjs',
+  './modules/dna-utils.mjs',
+  './modules/pgx-engine.mjs',
+  './modules/ancestry-haplo.mjs',
+  './modules/prs-engine.mjs',
+  './modules/composite-panels.mjs',
+  './modules/compare-engine.mjs',
+  './modules/llm-distiller.mjs',
+  './modules/ui-extensions.mjs',
   'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
   'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap'
 ];

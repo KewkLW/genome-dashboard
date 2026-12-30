@@ -26,7 +26,14 @@ A single-file, client-side genome analyzer and visualizer. Drop your 23andMe (or
   - Sleep & Circadian (CLOCK gene, melatonin receptor)
   - Aging & Misc (telomere length, DPYD safety, smoking response)
 - **Genotype-aware interpretation** — every card dynamically interprets your specific alleles
-- **Works with any AI agent** — the SNP database is structured for easy extension
+- **CPIC Star-Allele Pharmacogenomics & Medication Lookup** — searchable 25-drug guide across 15 CPIC genes with explicit chip blind-spot warnings (including CYP2D6 CNV caveats)
+- **Client-Side Polygenic Risk Scores (PRS)** — 8 ancestry-normalized multi-SNP models (`EUR`/`AFR`/`EAS`/`SAS`/`AMR`) plus local scoring for any dropped PGS Catalog `.txt` / `.txt.gz` file
+- **Multi-Marker Pathway Synthesis** — Histamine (`DAO`/`HNMT`), Iron (`HFE` + `TMPRSS6`), Methylation + `COMT`, Macular Degeneration (`CFH`/`ARMS2`/`C3`), Expanded Athletic/Tendon/Recovery, and Vitamin D pathways with suggested bloodwork labs
+- **Ancestry AIMs, Archaic DNA, Haplogroups & ROH** — in-browser continental affinity + PCA scatter, Neanderthal/Denisovan panel, Y-DNA & mtDNA haplogroups, and Runs of Homozygosity (`F_ROH`)
+- **Partner / Family Compare Mode** — drop a second raw file locally for IBS kinship, recessive carrier overlap, and Punnett-square offspring trait probabilities
+- **Privacy-Tiered LLM Distiller & Local MCP Server** — share only the slice you want (`longevity`, `pharma`, `doctor`, `full`) with sensitive markers (`APOE`, clotting, cancer) withheld by default, or query locally via `mcp/dna-mcp-server.mjs`
+- **Search Any rsID** — instant client-side lookup across all 600k+ SNPs in your file
+- **Works with any AI agent** — modular ES engines + zero-dependency stdio MCP server
 
 ## Usage
 
@@ -62,12 +69,30 @@ The SNP database format is self-documenting:
 
 ## Supported Formats
 
-- 23andMe v3/v4/v5 raw data (`.txt`)
-- AncestryDNA raw data (`.txt`)
-- MyHeritage, FamilyTreeDNA and LivingDNA (`.csv`)
-- VCF with rsIDs (`.vcf`, uncompressed)
+- 23andMe v3/v4/v5 raw data (`.txt` or `.zip`)
+- AncestryDNA raw data (`.txt` or `.zip`)
+- MyHeritage, FamilyTreeDNA and LivingDNA (`.csv` or `.zip`)
+- VCF with rsIDs (`.vcf` or `.vcf.gz`)
 
 BRCA is **not** covered. No consumer chip can rule out a BRCA mutation.
+
+## Local MCP Server (Claude Code / Codex / Antigravity)
+
+Query your local raw DNA file directly from an AI agent without uploading or pasting 640k variants into context:
+
+```json
+{
+  "mcpServers": {
+    "local-dna": {
+      "command": "node",
+      "args": ["/path/to/genome-dashboard/mcp/dna-mcp-server.mjs"],
+      "env": { "DNA_RAW_FILE": "/path/to/your/genome_raw.txt" }
+    }
+  }
+}
+```
+
+See `modules/INTEGRATION.md` for details.
 
 ## How It Works
 

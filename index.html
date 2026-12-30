@@ -1184,7 +1184,7 @@
   </div>
 
   <div class="supported">
-    Supported: 23andMe (.txt), AncestryDNA (.txt), MyHeritage (.csv), FamilyTreeDNA (.csv), LivingDNA (.csv), Nebula/Dante WGS (.vcf), Genes for Good (.txt)
+    Supported: 23andMe (.txt / .zip), AncestryDNA (.txt / .zip), MyHeritage (.csv / .zip), FamilyTreeDNA (.csv), LivingDNA (.csv), Nebula/Dante WGS (.vcf / .vcf.gz), Genes for Good (.txt)
   </div>
 
   <details class="how-to-get-data">
@@ -1335,6 +1335,8 @@
 
     <div class="tabs" id="tabBar"></div>
     <div id="tabContents"></div>
+
+    <div id="extendedPanels"></div>
 
     <div class="disclaimer">
       <strong>Important Disclaimer:</strong> This dashboard is for educational and informational purposes only. It is NOT medical advice. Genotyping chips test only a subset of known variants; absence of a detected variant does not guarantee absence of risk. Many traits and conditions are polygenic and heavily influenced by environment, lifestyle, and epigenetics. Always consult a certified genetic counselor or physician for clinical interpretation. Raw genotype data can contain errors (estimated 0.1-0.5% genotyping error rate).
@@ -2893,6 +2895,14 @@ function renderDashboard(data) {
 
   // Supplement analyzer
   renderSupplementSection(snps);
+
+  // Extended client-side modules (PGx/CPIC, PRS, Pathways, Ancestry/Haplogroups/ROH, Compare, Tiered LLM Distiller, Any-rsID Lookup)
+  const extMount = document.getElementById('extendedPanels');
+  if (extMount && typeof window !== 'undefined' && window.location && window.location.protocol !== 'file:') {
+    import('./modules/ui-extensions.mjs')
+      .then(mod => mod.mountExtendedPanels(extMount, data))
+      .catch(() => {});
+  }
 }
 
 // 1-10 display scores. null means the marker was not read, and must never be drawn as "average".
@@ -4135,29 +4145,60 @@ dropZone.addEventListener('drop', e => {
 });
 fileInput.addEventListener('change', e => { if (e.target.files.length) handleFile(e.target.files[0]); });
 
-const CACHE_KEY = 'genome_dashboard_data_v2';
-try { localStorage.removeItem('genome_dashboard_data'); } catch (e) { /* storage unavailable */ }
+const CACHE_KEY = 'genome_dashboard_data_v3';
+try { localStorage.removeItem('genome_dashboard_data'); localStorage.removeItem('genome_dashboard_data_v2'); } catch (e) { /* storage unavailable */ }
 
-function handleFile(file) {
+async function handleFile(file) {
   document.getElementById('upload-screen').style.display = 'none';
   document.getElementById('loading-screen').style.display = 'flex';
+  document.getElementById('loading-status').textContent = 'Reading file...';
 
-  const reader = new FileReader();
-  reader.onload = e => {
+  try {
+    let rawText;
+    let extMod = null;
+    if (window.location && window.location.protocol !== 'file:') {
+      try { extMod = await import('./modules/index.mjs'); } catch (e) { extMod = null; }
+    }
+
+    if (extMod && extMod.readPossiblyCompressedText) {
+      const unpacked = await extMod.readPossiblyCompressedText(file, file.name || '');
+      rawText = unpacked.text;
+    } else {
+      rawText = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = e => resolve(e.target.result);
+        reader.onerror = () => reject(new Error('Could not read file.'));
+        reader.readAsText(file);
+      });
+    }
+
     document.getElementById('loading-status').textContent = 'Analyzing variants...';
     setTimeout(() => {
-      const data = parseGenomeFile(e.target.result);
+      const data = parseGenomeFile(rawText);
       if (!Object.keys(data.snps).length) {
-        document.getElementById('loading-status').textContent = 'No readable markers found in this file. Unzip it first, and check that it is a raw DNA export. VCF files need rsIDs. Reload the page to try again.';
+        document.getElementById('loading-status').textContent = 'No readable markers found in this file. Check that it is a valid raw DNA export (23andMe, AncestryDNA, MyHeritage, FTDNA, VCF, or .zip/.gz). Reload the page to try again.';
         return;
       }
-      // Cache the parsed data (only the SNPs we care about + chr counts, not the full file)
+
+      // Enrich with positional ROH / build metadata when extended modules are available
+      if (extMod && extMod.parseRawGenomeText) {
+        try {
+          const enriched = extMod.parseRawGenomeText(rawText, { collectPositions: true });
+          data.positions = enriched.positions;
+          data.build = enriched.build;
+          data.qc = enriched.qc;
+        } catch (e) { /* non-fatal */ }
+      }
+
+      // Cache only the SNPs needed by core cards + supplements + extended modules (never the full 16MB file)
       try {
-        const cacheData = { snps: {}, chrCounts: data.chrCounts, totalSNPs: data.totalSNPs, format: data.format, cachedAt: new Date().toISOString() };
-        // Store only the SNPs from our database + a few extras for charts, keep cache small
+        const cacheData = { snps: {}, chrCounts: data.chrCounts, totalSNPs: data.totalSNPs, format: data.format, build: data.build || 37, cachedAt: new Date().toISOString() };
         const neededIds = new Set();
         SNP_DB.forEach(s => { neededIds.add(s.id); if (s.multi) s.multi.forEach(m => neededIds.add(m)); });
         SUPPLEMENT_DB.forEach(s => s.genes.forEach(e => e.snps.forEach(id => neededIds.add(id))));
+        if (extMod && extMod.collectExtendedRsids) {
+          extMod.collectExtendedRsids().forEach(id => neededIds.add(id));
+        }
         for (const id of neededIds) {
           if (data.snps[id]) cacheData.snps[id] = data.snps[id];
         }
@@ -4170,9 +4211,10 @@ function handleFile(file) {
         document.getElementById('dashboard').style.display = 'block';
         renderDashboard(data);
       }, 300);
-    }, 100);
-  };
-  reader.readAsText(file);
+    }, 50);
+  } catch (err) {
+    document.getElementById('loading-status').textContent = `Could not read file: ${err.message || err}. Reload the page to try again.`;
+  }
 }
 
 function clearCacheAndReload() {

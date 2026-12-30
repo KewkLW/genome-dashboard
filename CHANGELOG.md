@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-30: extended client-side modules & local MCP server
+
+**Added**
+- Direct `.zip` and `.vcf.gz` decompression in the browser (`DecompressionStream`, zero dependencies).
+- CPIC star-allele pharmacogenomics & searchable 25-medication lookup across 15 genes with chip blind-spot badges (`modules/pgx-engine.mjs`).
+- Client-side Polygenic Risk Score (PRS) engine with 8 ancestry-normalized bundled models + drag-and-drop PGS Catalog `.txt`/`.txt.gz` file scorer (`modules/prs-engine.mjs`).
+- 6 multi-marker pathway synthesis panels (Histamine, Iron/HFE, Methylation, AMD, Expanded Athletic/Tendon, Vitamin D) with matching bloodwork suggestions (`modules/composite-panels.mjs`).
+- Continental AIM affinity + PCA plot, Neanderthal/archaic panel, Y-DNA & mtDNA haplogroups, and genome-wide Runs of Homozygosity (`modules/ancestry-haplo.mjs`).
+- Local Partner / Family Compare Mode: IBS kinship, recessive carrier overlap, and Punnett-square offspring traits (`modules/compare-engine.mjs`).
+- Privacy-tiered LLM Distiller (`longevity`, `pharma`, `doctor`, `full`) with sensitive clinical findings gated behind explicit opt-in (`modules/llm-distiller.mjs`).
+- Instant any-rsID lookup across all loaded SNPs (`modules/ui-extensions.mjs`).
+- Zero-dependency local stdio MCP server (`mcp/dna-mcp-server.mjs`) and full test coverage in `test/modules.test.js`.
+- Bumped Service Worker cache to `genome-dashboard-v3` and pre-cached `modules/*.mjs` for offline support.
+
 ## 2026-12-30: accuracy fixes
 
 If you used this dashboard before this date, load your file again. Some results were wrong.
