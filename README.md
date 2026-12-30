@@ -18,7 +18,7 @@ A single-file, client-side genome analyzer and visualizer. Drop your 23andMe (or
 - **Tabbed interface** with detailed cards for every analyzed variant:
   - Identity & Traits (eye color, skin, hair, blood type, taste, earwax)
   - Brain & Neuro (COMT, BDNF, DRD2, OPRM1, oxytocin, serotonin, DBH)
-  - Health & Risk (APOE, BRCA, Factor V Leiden, T2D, FTO, MTHFR, celiac)
+  - Health & Risk (APOE, Factor V Leiden, T2D, FTO, MTHFR, HFE iron overload, celiac)
   - Athletic (ACTN3 muscle fiber type, adrenergic receptors)
   - Pharmacogenomics (CYP1A2, CYP2C19, SLCO1B1, VKORC1, TPMT)
   - Inflammation & Immune (IL-6, TNF-alpha, secretor status)
@@ -63,7 +63,11 @@ The SNP database format is self-documenting:
 ## Supported Formats
 
 - 23andMe v3/v4/v5 raw data (`.txt`)
-- AncestryDNA raw data (`.txt`, comma-separated)
+- AncestryDNA raw data (`.txt`)
+- MyHeritage, FamilyTreeDNA and LivingDNA (`.csv`)
+- VCF with rsIDs (`.vcf`, uncompressed)
+
+BRCA is **not** covered. No consumer chip can rule out a BRCA mutation.
 
 ## How It Works
 
@@ -94,6 +98,14 @@ SNP_DB.push({
   }
 });
 ```
+
+Genotypes are always **forward strand (GRCh37)**, uppercase, in alphabetical order (`CT`, never `TC`). Many papers use the gene's own strand, so convert first. Add the marker's two alleles to `test/alleles.json` from Ensembl, then run the tests:
+
+```bash
+node --test test/*.test.js
+```
+
+The tests fail if a card cannot read a real genotype, gives opposite genotypes the same answer, or gives a verdict from missing data. Bump `CACHE_NAME` in `sw.js` on every release.
 
 Tag classes: `tag-normal` (green), `tag-carrier` (yellow), `tag-risk` (red), `tag-info` (blue), `tag-notable` (purple).
 

@@ -133,7 +133,7 @@
   }
 
   .how-to-get-data summary::after {
-    content: '\u25BC';
+    content: '\25BC';
     font-size: 0.6rem;
     color: var(--text-dim);
     margin-left: auto;
@@ -482,13 +482,13 @@
   }
 
   .info-panel summary::before {
-    content: '\u24D8';
+    content: '\24D8';
     color: var(--accent);
     font-size: 1rem;
   }
 
   .info-panel summary::after {
-    content: '\u25BC';
+    content: '\25BC';
     font-size: 0.6rem;
     color: var(--text-dim);
     margin-left: auto;
@@ -781,12 +781,12 @@
   .card-science summary:hover { opacity: 1; }
 
   .card-science summary::after {
-    content: ' \u25BC';
+    content: ' \25BC';
     font-size: 0.55rem;
   }
 
   .card-science[open] summary::after {
-    content: ' \u25B2';
+    content: ' \25B2';
   }
 
   .card-science div {
@@ -1346,122 +1346,49 @@
 // ============================================================
 // SNP DATABASE — all known variants and their interpretations
 // ============================================================
+function eyeColorLabel(herc2, oca2) {
+  if (herc2 === 'GG') return oca2 && oca2.includes('T') ? 'Likely Blue or Green' : 'Likely Blue';
+  if (herc2 === 'AG') return oca2 && oca2.includes('T') ? 'Likely Hazel or Green' : 'Likely Brown or Hazel';
+  if (herc2 === 'AA') return 'Likely Brown';
+  return null;
+}
+
+// rs429358 + rs7412 (forward strand). Returns null when either marker is missing or the pair is not a known combination.
+// CT + CT is reported as e2/e4; the e1/e3 alternative is vanishingly rare.
+function apoeType(snps) {
+  const key = `${snps['rs429358']}/${snps['rs7412']}`;
+  return { 'TT/TT': '\u03B52/\u03B52', 'TT/CT': '\u03B52/\u03B53', 'TT/CC': '\u03B53/\u03B53',
+           'CT/CT': '\u03B52/\u03B54', 'CT/CC': '\u03B53/\u03B54', 'CC/CC': '\u03B54/\u03B54' }[key] || null;
+}
+
+// rs8176719 (D = the O deletion) + rs8176746 (T = B, G = A)
+function aboType(snps) {
+  const o = snps['rs8176719'], b = snps['rs8176746'];
+  if (o === 'DD') return 'O';
+  if (!['DI', 'II'].includes(o) || !['GG', 'GT', 'TT'].includes(b)) return null;
+  if (b === 'GG') return 'A';
+  if (b === 'TT') return 'B';
+  return o === 'II' ? 'AB' : 'B';
+}
+
 const SNP_DB = [
   // ---- IDENTITY & TRAITS ----
   {
     id: 'rs12913832', gene: 'HERC2/OCA2 + 5 loci', title: 'Eye Color', category: 'identity', color: 'blue',
     multi: ['rs12913832', 'rs1800407', 'rs12896399', 'rs16891982', 'rs1393350', 'rs12203592'],
     interpret: (g, all) => {
-      // Multi-SNP eye color model (IrisPlex-inspired, 6 loci)
-      // Each SNP contributes a score: negative = lighter, positive = darker
-      // Score range roughly -12 (very blue) to +12 (very brown), middle = green/hazel
-      const herc2 = all['rs12913832'] || '';
-      const oca2 = all['rs1800407'] || '';
-      const slc24a4 = all['rs12896399'] || '';
-      const slc45a2 = all['rs16891982'] || '';
-      const tyr = all['rs1393350'] || '';
-      const irf4 = all['rs12203592'] || '';
-
-      let score = 0;
-      let snpCount = 0;
-      let details = [];
-
-      // rs12913832 (HERC2) — strongest predictor, weight 4
-      if (herc2) {
-        snpCount++;
-        if (herc2 === 'GG') { score += 4; details.push('HERC2 GG: strong brown signal'); }
-        else if (herc2 === 'AG' || herc2 === 'GA') { score += 0; details.push('HERC2 AG: intermediate, open to modifier effects'); }
-        else if (herc2 === 'AA') { score -= 4; details.push('HERC2 AA: strong blue signal'); }
-      }
-
-      // rs1800407 (OCA2 R419Q) — the hazel modifier, weight 2
-      if (oca2) {
-        snpCount++;
-        if (oca2 === 'GG') { score += 1; details.push('OCA2 R419Q GG: reference, no hazel shift'); }
-        else if (oca2 === 'AG' || oca2 === 'GA') { score -= 1; details.push('OCA2 R419Q AG: hazel modifier active, shifts brown/green toward hazel'); }
-        else if (oca2 === 'AA') { score -= 2; details.push('OCA2 R419Q AA: strong hazel/green modifier'); }
-      }
-
-      // rs12896399 (SLC24A4) — light vs dark, weight 1.5
-      if (slc24a4) {
-        snpCount++;
-        if (slc24a4 === 'GG') { score -= 1.5; details.push('SLC24A4 GG: lighter pigment signal'); }
-        else if (slc24a4 === 'GT' || slc24a4 === 'TG') { score += 0; details.push('SLC24A4 GT: neutral'); }
-        else if (slc24a4 === 'TT') { score += 1.5; details.push('SLC24A4 TT: darker pigment signal'); }
-      }
-
-      // rs16891982 (SLC45A2) — European depigmentation, weight 1.5
-      if (slc45a2) {
-        snpCount++;
-        if (slc45a2 === 'GG') { score -= 1.5; details.push('SLC45A2 GG: European light variant'); }
-        else if (slc45a2 === 'GC' || slc45a2 === 'CG') { score += 0; details.push('SLC45A2 GC: intermediate'); }
-        else if (slc45a2 === 'CC') { score += 1.5; details.push('SLC45A2 CC: ancestral darker variant'); }
-      }
-
-      // rs1393350 (TYR) — tyrosinase, weight 1
-      if (tyr) {
-        snpCount++;
-        if (tyr === 'GG') { score += 1; details.push('TYR GG: full melanin production'); }
-        else if (tyr === 'AG' || tyr === 'GA') { score -= 0.5; details.push('TYR AG: slightly reduced melanin'); }
-        else if (tyr === 'AA') { score -= 1; details.push('TYR AA: reduced melanin, lighter tendency'); }
-      }
-
-      // rs12203592 (IRF4) — freckling/light features, weight 1
-      if (irf4) {
-        snpCount++;
-        if (irf4 === 'CC') { score += 0.5; details.push('IRF4 CC: no light-shifting effect'); }
-        else if (irf4 === 'CT' || irf4 === 'TC') { score -= 0.5; details.push('IRF4 CT: mild shift toward lighter/hazel'); }
-        else if (irf4 === 'TT') { score -= 1; details.push('IRF4 TT: stronger light/hazel shift'); }
-      }
-
-      if (snpCount === 0) return null;
-
-      // Determine prediction from composite score
-      // Score range: roughly -12 to +9
-      let prediction, tagClass, confidence;
-      if (score >= 4) { prediction = 'Brown'; tagClass = 'tag-info'; }
-      else if (score >= 2) { prediction = 'Light Brown / Amber'; tagClass = 'tag-info'; }
-      else if (score >= 0) { prediction = 'Hazel'; tagClass = 'tag-info'; }
-      else if (score >= -2) { prediction = 'Green / Hazel'; tagClass = 'tag-info'; }
-      else if (score >= -4) { prediction = 'Green'; tagClass = 'tag-info'; }
-      else { prediction = 'Blue'; tagClass = 'tag-info'; }
-
-      confidence = snpCount >= 5 ? 'high' : snpCount >= 3 ? 'moderate' : 'low';
-
-      const snpSummary = [
-        herc2 ? `HERC2:${herc2}` : null, oca2 ? `OCA2:${oca2}` : null,
-        slc24a4 ? `SLC24A4:${slc24a4}` : null, slc45a2 ? `SLC45A2:${slc45a2}` : null,
-        tyr ? `TYR:${tyr}` : null, irf4 ? `IRF4:${irf4}` : null
-      ].filter(Boolean).join(', ');
-
-      return {
-        tag: `${prediction} Eyes`,
-        tagClass,
-        detail: `Multi-gene prediction using ${snpCount} loci (${confidence} confidence, composite score ${score.toFixed(1)}). ${snpSummary}. ${details.join('. ')}.`,
-        genotype: snpSummary
-      };
+      const herc2 = all['rs12913832'], oca2 = all['rs1800407'];
+      if (!herc2) return null;
+      const parts = [['HERC2','rs12913832'],['OCA2','rs1800407'],['SLC24A4','rs12896399'],['SLC45A2','rs16891982'],['TYR','rs1393350'],['IRF4','rs12203592']]
+        .filter(([, id]) => all[id]).map(([n, id]) => `${n}:${all[id]}`).join(', ');
+      const label = eyeColorLabel(herc2, oca2);
+      if (!label) return null;
+      return { tag: label, tagClass: 'tag-info', genotype: herc2,
+        detail: `Led by HERC2 rs12913832, by far the strongest eye color marker: GG is usually blue, AA is usually brown, and AG can be brown, hazel or green. OCA2 rs1800407 (T allele) nudges toward green or hazel. This is a likelihood, not a certainty. Markers read: ${parts}.` };
     },
     summary: (g, all) => {
-      // Quick scoring for summary tile
-      const herc2 = all['rs12913832'] || '';
-      const oca2 = all['rs1800407'] || '';
-      const slc24a4 = all['rs12896399'] || '';
-      const irf4 = all['rs12203592'] || '';
-      let score = 0;
-      if (herc2 === 'GG') score += 4; else if (herc2 === 'AA') score -= 4;
-      if (oca2 === 'AG' || oca2 === 'GA') score -= 1; else if (oca2 === 'AA') score -= 2;
-      if (slc24a4 === 'GG') score -= 1.5; else if (slc24a4 === 'TT') score += 1.5;
-      if (irf4 === 'CT' || irf4 === 'TC') score -= 0.5; else if (irf4 === 'TT') score -= 1;
-
-      let label;
-      if (score >= 4) label = 'Brown';
-      else if (score >= 2) label = 'Light Brown';
-      else if (score >= 0) label = 'Hazel';
-      else if (score >= -2) label = 'Green/Hazel';
-      else if (score >= -4) label = 'Green';
-      else label = 'Blue';
-
-      return { emoji: '\u{1F441}', label: 'Eye Color', value: label, tip: 'Predicted using 6 genes: HERC2/OCA2 (primary switch), OCA2 R419Q (hazel modifier), SLC24A4 (light/dark), SLC45A2 (depigmentation), TYR (melanin production), and IRF4 (light features). This multi-locus model is far more accurate for intermediate colors like hazel and green than single-SNP predictions. Based on IrisPlex research.' };
+      const label = eyeColorLabel(all['rs12913832'], all['rs1800407']);
+      return label && { emoji: '\u{1F441}', label: 'Eye Color', value: label, tip: 'HERC2 rs12913832 switches the OCA2 pigment gene up or down and explains most blue versus brown eye color. Hazel and green are much harder to predict than blue or brown.' };
     }
   },
   {
@@ -1478,21 +1405,14 @@ const SNP_DB = [
     id: 'rs8176719', gene: 'ABO', title: 'Blood Type', category: 'identity', color: 'green',
     multi: ['rs8176719', 'rs8176746'],
     interpret: (g, all) => {
-      const r719 = all['rs8176719'] || '--';
-      const r746 = all['rs8176746'] || '--';
-      let type = '?';
-      if (r719 === 'DD' || r719 === '--') type = 'O';
-      else if (r746 === 'GG' || r746 === 'CC') type = 'A';
-      else if (r746 === 'TT') type = 'B';
-      else if (r746 === 'CT' || r746 === 'TC') type = 'AB or A/B carrier';
-      if (r719 === 'DI' || r719 === 'ID') type = 'A or B (carrier of O)';
-      return { tag: `Type ${type}`, tagClass: 'tag-info', detail: `rs8176719: ${r719}, rs8176746: ${r746}. The D allele at rs8176719 represents the 261delG frameshift that inactivates the ABO glycosyltransferase (O allele). The rs8176746 distinguishes A from B.`, genotype: r719 };
+      const type = aboType(all);
+      if (!type) return null;
+      return { tag: `Likely Type ${type}`, tagClass: 'tag-info', genotype: all['rs8176719'],
+        detail: `rs8176719: ${all['rs8176719']}, rs8176746: ${all['rs8176746'] || 'not tested'}. D at rs8176719 is the deletion behind most O alleles; T at rs8176746 marks B. Rare O and weak A/B variants are not covered. Never use this for transfusion; get a blood test.` };
     },
     summary: (g, all) => {
-      const r719 = all['rs8176719'] || '--';
-      let t = '?';
-      if (r719 === 'DD' || r719 === '--') t = 'O';
-      return { emoji: '\u{1F9EC}', label: 'Blood Type', value: `Type ${t}`, tip: 'Your ABO blood type is determined by which sugar molecules sit on your red blood cells. Type A has A-antigens, Type B has B-antigens, AB has both, and O has neither. Type O is the "universal donor" for red blood cells. Blood type affects transfusion compatibility, organ transplant matching, and has weak associations with heart disease risk (O is slightly protective) and susceptibility to certain infections (O is more susceptible to cholera but more resistant to severe malaria).' };
+      const type = aboType(all);
+      return type && { emoji: '\u{1F9EC}', label: 'Blood Type', value: `Likely ${type}`, tip: 'Your ABO blood type is determined by which sugar molecules sit on your red blood cells. Type A has A-antigens, Type B has B-antigens, AB has both, and O has neither. Type O is the "universal donor" for red blood cells. Blood type affects transfusion compatibility, organ transplant matching, and has weak associations with heart disease risk (O is slightly protective) and susceptibility to certain infections (O is more susceptible to cholera but more resistant to severe malaria).' };
     }
   },
   {
@@ -1508,32 +1428,28 @@ const SNP_DB = [
   {
     id: 'rs72921001', gene: 'OR6A2', title: 'Cilantro / Soap Taste', category: 'identity', color: 'green',
     interpret: g => {
-      if (g === 'CC') return { tag: 'Normal \u2014 No Soap Taste', tagClass: 'tag-normal', detail: 'CC = cilantro tastes normal (as an herb). The T allele is associated with the "soapy" perception via the OR6A2 olfactory receptor.' };
-      if (g === 'CT' || g === 'TC') return { tag: 'Might Taste Soapy', tagClass: 'tag-carrier', detail: 'CT = one copy of the soap-taste allele. You may or may not perceive cilantro as soapy; penetrance varies.' };
-      if (g === 'TT') return { tag: 'Likely Tastes Soapy', tagClass: 'tag-risk', detail: 'TT = both copies of the variant. You very likely perceive cilantro as tasting like soap.' };
+      if (g === 'CC') return { tag: 'Slightly Higher Odds of Soapy', tagClass: 'tag-info', detail: 'CC: no copies of the A allele, which lowers the odds of tasting soap (odds ratio about 0.81 per copy, Eriksson 2012). CC is common and most people with it do not taste soap.' };
+      if (g === 'AC') return { tag: 'Average Odds', tagClass: 'tag-info', detail: 'AC: one copy of the A allele, which slightly lowers the odds of cilantro tasting like soap.' };
+      if (g === 'AA') return { tag: 'Slightly Lower Odds of Soapy', tagClass: 'tag-info', detail: 'AA: two copies of the A allele. Lowest odds of cilantro tasting like soap, though the effect is small.' };
       return null;
     },
-    summary: g => ({ emoji: '\u{1F33F}', label: 'Cilantro', value: g === 'CC' ? 'Tastes Normal' : g === 'TT' ? 'Tastes Soapy' : 'May Taste Soapy', tip: 'Cilantro contains aldehyde compounds. The OR6A2 olfactory receptor detects these aldehydes, and a variant in this gene makes some people hypersensitive to them, causing cilantro to taste like soap or stink bugs. About 4-14% of people with European ancestry have this perception. Interestingly, repeated exposure to cilantro can sometimes reduce the soapy taste over time as your brain learns to contextualize the flavor.' })
+    summary: g => ({ emoji: '\u{1F33F}', label: 'Cilantro', value: g === 'CC' ? 'Slightly More Soapy' : g === 'AA' ? 'Slightly Less Soapy' : 'Average', tip: 'Cilantro contains aldehydes that olfactory receptors near this marker can detect. The effect is small: this marker shifts the odds a little and cannot tell you how cilantro tastes to you.' })
   },
   {
     id: 'rs713598', gene: 'TAS2R38', title: 'Bitter Taste Perception', category: 'identity', color: 'yellow',
     multi: ['rs713598', 'rs1726866', 'rs10246939'],
     interpret: (g, all) => {
-      const snps = ['rs713598', 'rs1726866', 'rs10246939'].map(s => all[s] || '??');
-      const hetCount = snps.filter(s => s.length === 2 && s[0] !== s[1]).length;
-      const tasterAlleles = [(all['rs713598']||'').includes('C'), (all['rs1726866']||'').includes('A'), (all['rs10246939']||'').includes('T')];
-      const nonTasterAlleles = [(all['rs713598']||'').includes('G'), (all['rs1726866']||'').includes('G'), (all['rs10246939']||'').includes('C')];
-      const allTaster = tasterAlleles.every(Boolean) && !nonTasterAlleles.some(Boolean);
-      const allNon = nonTasterAlleles.every(Boolean) && !tasterAlleles.some(Boolean);
-      if (allTaster) return { tag: 'Supertaster', tagClass: 'tag-notable', detail: `PAV/PAV haplotype. You strongly taste PTC/PROP bitterness. Supertasters often dislike bitter vegetables and black coffee. (${snps.join(', ')})`, genotype: snps.join(' ') };
-      if (allNon) return { tag: 'Non-Taster', tagClass: 'tag-info', detail: `AVI/AVI haplotype. You cannot taste PTC/PROP. (~30% of people). (${snps.join(', ')})`, genotype: snps.join(' ') };
-      return { tag: 'Medium Taster', tagClass: 'tag-notable', detail: `Heterozygous (PAV/AVI): you can taste PTC/PROP but not as intensely as a supertaster. (${snps.join(', ')})`, genotype: snps.join(' ') };
+      const ids = ['rs713598', 'rs1726866', 'rs10246939'];
+      if (!ids.every(id => all[id])) return null;
+      const calls = ids.map(id => all[id]).join(' ');
+      if (calls === 'GG GG CC') return { tag: 'Strong Taster', tagClass: 'tag-notable', detail: `PAV/PAV (${calls}). You likely taste PTC/PROP bitterness strongly. Broccoli, coffee and beer may taste more bitter.`, genotype: calls };
+      if (calls === 'CC AA TT') return { tag: 'Non-Taster', tagClass: 'tag-info', detail: `AVI/AVI (${calls}). You likely barely taste PTC/PROP (about 30% of people).`, genotype: calls };
+      if (calls === 'CG AG CT') return { tag: 'Medium Taster', tagClass: 'tag-notable', detail: `PAV/AVI (${calls}). You likely taste PTC/PROP, less strongly than PAV/PAV.`, genotype: calls };
+      return { tag: 'Uncommon Combination', tagClass: 'tag-info', detail: `${calls} is not one of the common PAV/AVI pairings, so tasting is hard to predict.`, genotype: calls };
     },
     summary: (g, all) => {
-      const snps = ['rs713598', 'rs1726866', 'rs10246939'].map(s => all[s] || '??');
-      const nonTasterAlleles = [(all['rs713598']||'').includes('G') && !(all['rs713598']||'').includes('C'), (all['rs1726866']||'').includes('G') && !(all['rs1726866']||'').includes('A'), (all['rs10246939']||'').includes('C') && !(all['rs10246939']||'').includes('T')];
-      const allNon = nonTasterAlleles.every(Boolean);
-      return { emoji: '\u{1F445}', label: 'Bitter Taste', value: allNon ? 'Non-Taster' : 'Taster', tip: 'TAS2R38 is a bitter taste receptor on your tongue. Three SNPs form two main haplotypes: PAV (taster) and AVI (non-taster). Supertasters (PAV/PAV) perceive intense bitterness in cruciferous vegetables (broccoli, Brussels sprouts), coffee, beer, and grapefruit. Non-tasters (AVI/AVI) barely notice it. This was discovered in 1931 when a chemist synthesized PTC powder and his lab mate across the room complained about the bitter taste, while the chemist tasted nothing.' };
+      const r = SNP_DB.find(s => s.id === 'rs713598').interpret(g, all);
+      return r && { emoji: '\u{1F445}', label: 'Bitter Taste', value: r.tag, tip: 'TAS2R38 is a bitter taste receptor on your tongue. Three SNPs form two main haplotypes: PAV (taster) and AVI (non-taster). Supertasters (PAV/PAV) perceive intense bitterness in cruciferous vegetables (broccoli, Brussels sprouts), coffee, beer, and grapefruit. Non-tasters (AVI/AVI) barely notice it. This was discovered in 1931 when a chemist synthesized PTC powder and his lab mate across the room complained about the bitter taste, while the chemist tasted nothing.' };
     }
   },
   {
@@ -1618,27 +1534,21 @@ const SNP_DB = [
     id: 'rs429358', gene: 'APOE', title: 'APOE \u2014 Alzheimer\'s Risk', category: 'health', color: 'green',
     multi: ['rs429358', 'rs7412'],
     interpret: (g, all) => {
-      const r358 = all['rs429358'] || '??';
-      const r7412 = all['rs7412'] || '??';
-      let apoe = '?';
-      if (r358 === 'TT' && r7412 === 'TT') apoe = '\u03B53/\u03B53';
-      else if (r358 === 'TT' && r7412 === 'CT') apoe = '\u03B52/\u03B53';
-      else if (r358 === 'TT' && r7412 === 'CC') apoe = '\u03B53/\u03B53';
-      else if (r358 === 'CT' && r7412 === 'CT') apoe = '\u03B52/\u03B54';
-      else if (r358 === 'CT' && r7412 === 'TT') apoe = '\u03B53/\u03B54';
-      else if (r358 === 'CC' && r7412 === 'TT') apoe = '\u03B54/\u03B54';
-      else if (r358 === 'CC' && r7412 === 'CC') apoe = '\u03B54/\u03B54';
-      const risk = apoe.includes('\u03B54') ? (apoe === '\u03B54/\u03B54' ? 'high' : 'elevated') : (apoe.includes('\u03B52') ? 'below-average' : 'average');
-      const tagClass = risk === 'high' ? 'tag-risk' : risk === 'elevated' ? 'tag-carrier' : 'tag-normal';
-      return { tag: `${apoe} \u2014 ${risk.charAt(0).toUpperCase() + risk.slice(1)} Risk`, tagClass, detail: `APOE ${apoe}. rs429358: ${r358}, rs7412: ${r7412}. \u03B53/\u03B53 is most common (~60%). \u03B54 increases risk 3-15x. \u03B52 is protective.`, genotype: `${r358} / ${r7412}` };
+      const apoe = apoeType(all);
+      if (!apoe) return null;
+      const e4 = (apoe.match(/\u03B54/g) || []).length, e2 = apoe.includes('\u03B52');
+      const risk = e4 === 2 ? 'High' : e4 ? 'Elevated' : e2 ? 'Below-average' : 'Average';
+      const tagClass = e4 === 2 ? 'tag-risk' : e4 ? 'tag-carrier' : 'tag-normal';
+      const note = apoe === '\u03B52/\u03B52' ? ' Two \u03B52 copies can, in a minority of people, cause high triglycerides and cholesterol (type III hyperlipoproteinemia); a lipid panel checks for it.' : '';
+      return { tag: `${apoe} \u2014 ${risk} Alzheimer's Risk`, tagClass, detail: `APOE ${apoe}. rs429358: ${all['rs429358']}, rs7412: ${all['rs7412']}. \u03B53/\u03B53 is most common (~60%). In European-ancestry studies one \u03B54 copy raises risk about 3x and two raise it roughly 8-15x; \u03B52 lowers it. Many \u03B54 carriers never develop Alzheimer's.${note}`, genotype: `${all['rs429358']} / ${all['rs7412']}` };
     }
   },
   {
     id: 'rs6025', gene: 'F5', title: 'Factor V Leiden', category: 'health', color: 'green',
     interpret: g => {
       if (g === 'CC') return { tag: 'Normal \u2014 No Mutation', tagClass: 'tag-normal', detail: 'CC: no Factor V Leiden mutation. Normal clotting factor V function. No elevated VTE risk from this variant.' };
-      if (g === 'CT' || g === 'TC') return { tag: 'Heterozygous Carrier', tagClass: 'tag-carrier', detail: 'CT: heterozygous Factor V Leiden. ~5-7x increased risk of venous thromboembolism. Be cautious with oral contraceptives, long flights, and surgery.' };
-      if (g === 'TT') return { tag: 'Homozygous \u2014 High Risk', tagClass: 'tag-risk', detail: 'TT: homozygous Factor V Leiden. ~80x increased clotting risk. Discuss with hematologist.' };
+      if (g === 'CT') return { tag: 'Heterozygous Carrier', tagClass: 'tag-carrier', detail: 'CT: one Factor V Leiden copy. Roughly 3-5x higher risk of a vein clot, though most carriers never have one. Tell doctors before surgery, pregnancy or estrogen-containing medication.' };
+      if (g === 'TT') return { tag: 'Homozygous \u2014 High Risk', tagClass: 'tag-risk', detail: 'TT: two Factor V Leiden copies. Vein clot risk is much higher than with one copy (modern estimates are roughly 10-20x). Confirm with a clinical test and discuss it with a hematologist.' };
       return null;
     }
   },
@@ -1664,25 +1574,25 @@ const SNP_DB = [
     id: 'rs1801133', gene: 'MTHFR', title: 'MTHFR \u2014 Methylation', category: 'health', color: 'yellow',
     multi: ['rs1801133', 'rs1801131'],
     interpret: (g, all) => {
-      const c677t = all['rs1801133'] || '??';
-      const a1298c = all['rs1801131'] || '??';
+      const c677t = all['rs1801133'];
+      const a1298c = all['rs1801131'] || 'not tested';
+      if (!['GG', 'AG', 'AA'].includes(c677t)) return null;
       const has677 = c677t.includes('A');
-      const has1298 = a1298c !== 'TT' && a1298c !== '??';
+      const has1298 = ['GG', 'GT'].includes(a1298c);
       let tag, tagClass, detail;
-      if (c677t === 'AA') { tag = 'TT Homozygous \u2014 30% Activity'; tagClass = 'tag-risk'; detail = `Homozygous C677T (rs1801133: ${c677t}). MTHFR enzyme at ~30% activity. Elevated homocysteine likely. Methylfolate supplementation strongly recommended over folic acid.`; }
-      else if (has677 && has1298) { tag = 'Compound Heterozygous'; tagClass = 'tag-carrier'; detail = `C677T heterozygous (${c677t}) + A1298C (${a1298c}). Combined reduction in methylation capacity. Consider methylfolate and B12 supplementation. Homocysteine testing recommended.`; }
+      if (c677t === 'AA') { tag = 'TT Homozygous \u2014 30% Activity'; tagClass = 'tag-risk'; detail = `Homozygous C677T (rs1801133: ${c677t}). MTHFR enzyme at ~30% activity. Homocysteine can run higher, mainly when folate intake is low. The CDC says people with MTHFR variants can process all types of folate, including folic acid.`; }
+      else if (has677 && has1298) { tag = 'Compound Heterozygous'; tagClass = 'tag-carrier'; detail = `C677T heterozygous (${c677t}) + A1298C (${a1298c}). Combined reduction in methylation capacity. The effect is usually small when folate intake is adequate.`; }
       else if (has677) { tag = 'C677T Heterozygous \u2014 65% Activity'; tagClass = 'tag-carrier'; detail = `One copy C677T (${c677t}). MTHFR at ~65% activity. Mildly reduced but usually clinically manageable with adequate folate.`; }
       else if (c677t === 'GG') { tag = 'Normal', tagClass = 'tag-normal'; detail = `GG at C677T: normal MTHFR enzyme activity. rs1801131: ${a1298c}.`; }
-      else { tag = '??'; tagClass = 'tag-info'; detail = `rs1801133: ${c677t}, rs1801131: ${a1298c}`; }
       return { tag, tagClass, detail, genotype: `${c677t} / ${a1298c}` };
     }
   },
   {
     id: 'rs2187668', gene: 'HLA-DQ2.5', title: 'Celiac Disease Risk', category: 'health', color: 'green',
     interpret: g => {
-      if (g === 'CC' || g === 'GG') return { tag: 'Low Celiac Risk', tagClass: 'tag-normal', detail: 'No HLA-DQ2.5 haplotype detected. ~95% of celiac patients carry DQ2.5, so its absence substantially reduces genetic risk.' };
-      if (g === 'AG' || g === 'GA' || g === 'AC' || g === 'CA') return { tag: 'One DQ2.5 Copy', tagClass: 'tag-carrier', detail: 'One copy of DQ2.5 haplotype. Moderate celiac risk. ~30% of the general population carries this but only ~3% develop celiac.' };
-      if (g === 'AA') return { tag: 'Two DQ2.5 Copies', tagClass: 'tag-risk', detail: 'Homozygous DQ2.5. Highest genetic risk for celiac disease. Does not mean you will develop it, but risk is elevated.' };
+      if (g === 'CC') return { tag: 'No DQ2.5 Tag Found', tagClass: 'tag-normal', detail: 'CC: the marker for HLA-DQ2.5 was not found. About 90% of people with celiac disease carry DQ2.5, but DQ8 and other types are not checked here, so this does not rule celiac out.' };
+      if (g === 'CT') return { tag: 'One DQ2.5 Copy', tagClass: 'tag-carrier', detail: 'CT: one copy of the DQ2.5 marker. About 30% of people carry a celiac-related HLA type and only around 3% of them develop celiac disease.' };
+      if (g === 'TT') return { tag: 'Two DQ2.5 Copies', tagClass: 'tag-risk', detail: 'TT: two copies of the DQ2.5 marker, the highest common genetic risk for celiac disease. Most people with this result still never develop it.' };
       return null;
     }
   },
@@ -1737,7 +1647,7 @@ const SNP_DB = [
     interpret: g => {
       if (g === 'TT') return { tag: 'Normal Transporter', tagClass: 'tag-normal', detail: 'TT: normal hepatic statin uptake. Standard statin dosing.' };
       if (g === 'CT' || g === 'TC') return { tag: 'Intermediate \u2014 Caution', tagClass: 'tag-carrier', detail: 'CT: ~4.5x increased risk of simvastatin myopathy. Consider lower doses or rosuvastatin/pravastatin (less affected). Flag with prescribing physician.' };
-      if (g === 'CC') return { tag: 'High Myopathy Risk', tagClass: 'tag-risk', detail: 'CC: ~16.9x increased statin myopathy risk, especially with simvastatin. Avoid high-dose simvastatin. Use alternative statins.' };
+      if (g === 'CC') return { tag: 'High Simvastatin Muscle Risk', tagClass: 'tag-risk', detail: 'CC: about 17x higher risk of muscle damage on high-dose (80 mg) simvastatin. The risk is much smaller with most other statins. Do not stop a statin because of this; ask your doctor which one and what dose.' };
       return null;
     }
   },
@@ -1784,20 +1694,20 @@ const SNP_DB = [
   {
     id: 'rs601338', gene: 'FUT2', title: 'Secretor Status', category: 'inflammation', color: 'blue',
     interpret: g => {
-      if (g === 'GG') return { tag: 'Non-Secretor', tagClass: 'tag-info', detail: 'GG: non-secretor. Do not secrete ABO antigens into saliva/mucosal surfaces. Resistant to norovirus but different gut microbiome.' };
-      if (g === 'AG' || g === 'GA') return { tag: 'Secretor', tagClass: 'tag-info', detail: 'AG: secretor (at least one functional FUT2 allele). Secrete ABO antigens, susceptible to norovirus, different microbiome composition.' };
-      if (g === 'AA') return { tag: 'Secretor', tagClass: 'tag-info', detail: 'AA: secretor. Full FUT2 activity.' };
+      if (g === 'AA') return { tag: 'Non-Secretor', tagClass: 'tag-info', detail: 'AA: non-secretor. Do not secrete ABO antigens into saliva/mucosal surfaces. Resistant to norovirus but different gut microbiome.' };
+      if (g === 'GA' || g === 'AG') return { tag: 'Secretor', tagClass: 'tag-info', detail: 'GA: secretor (at least one functional FUT2 allele). Secrete ABO antigens, susceptible to norovirus, different microbiome composition.' };
+      if (g === 'GG') return { tag: 'Secretor', tagClass: 'tag-info', detail: 'GG: secretor. Full FUT2 activity.' };
       return null;
     }
   },
 
   // ---- AGING ----
   {
-    id: 'rs10936599', gene: 'TERT', title: 'Telomere Length', category: 'aging', color: 'yellow',
+    id: 'rs10936599', gene: 'TERC', title: 'Telomere Length', category: 'aging', color: 'yellow',
     interpret: g => {
-      if (g === 'CC') return { tag: 'Longer Telomeres', tagClass: 'tag-normal', detail: 'CC: associated with longer telomeres (biological youth marker).' };
-      if (g === 'CT' || g === 'TC') return { tag: 'One Short Allele', tagClass: 'tag-carrier', detail: 'CT: one copy of the shorter-telomere allele. Exercise, good sleep, and stress management help preserve telomere length.' };
-      if (g === 'TT') return { tag: 'Shorter Telomeres', tagClass: 'tag-risk', detail: 'TT: associated with shorter telomeres. Lifestyle factors (exercise, meditation, sleep) are especially important for telomere preservation.' };
+      if (g === 'CC') return { tag: 'Longer Telomeres', tagClass: 'tag-normal', detail: 'CC: tied to slightly longer telomeres. That is not simply good: the same version is tied to slightly higher risk of some cancers, including colorectal and bladder.' };
+      if (g === 'CT' || g === 'TC') return { tag: 'One Short Allele', tagClass: 'tag-info', detail: 'CT: one copy of the shorter-telomere allele. Exercise, good sleep, and stress management help preserve telomere length.' };
+      if (g === 'TT') return { tag: 'Shorter Telomeres', tagClass: 'tag-info', detail: 'TT: associated with shorter telomeres. Lifestyle factors (exercise, meditation, sleep) are especially important for telomere preservation.' };
       return null;
     }
   },
@@ -1815,17 +1725,17 @@ const SNP_DB = [
   {
     id: 'rs4244285', gene: 'CYP2C19', title: 'CYP2C19 — Clopidogrel/SSRIs', category: 'pharma', color: 'yellow',
     interpret: g => {
-      if (g === 'GG') return { tag: 'Normal Metabolizer (*1/*1)', tagClass: 'tag-normal', detail: 'GG: normal CYP2C19 activity. Standard metabolism of clopidogrel (Plavix), PPIs (omeprazole), SSRIs (citalopram, escitalopram), and antifungals (voriconazole). No dose adjustment needed.' };
-      if (g === 'AG' || g === 'GA') return { tag: 'Intermediate (*1/*2)', tagClass: 'tag-carrier', detail: 'AG: one loss-of-function allele. Reduced activation of clopidogrel (higher cardiovascular event risk). May need alternative antiplatelet (prasugrel/ticagrelor). Slower SSRI metabolism; watch for side effects.' };
-      if (g === 'AA') return { tag: 'Poor Metabolizer (*2/*2)', tagClass: 'tag-risk', detail: 'AA: CYP2C19 essentially non-functional. Clopidogrel will NOT work (FDA boxed warning). SSRIs accumulate, causing increased side effects. PPIs are more effective but risk overexposure. This is one of the most clinically actionable pharmacogenomic results.' };
+      if (g === 'GG') return { tag: 'No *2 Found', tagClass: 'tag-normal', detail: 'GG: the most common loss-of-function allele was not found. Your overall CYP2C19 type also depends on *3 and *17, shown on their own cards.' };
+      if (g === 'AG' || g === 'GA') return { tag: 'One *2 Copy (Reduced)', tagClass: 'tag-carrier', detail: 'AG: one loss-of-function allele. Reduced activation of clopidogrel (higher cardiovascular event risk). May need alternative antiplatelet (prasugrel/ticagrelor). Slower SSRI metabolism; watch for side effects.' };
+      if (g === 'AA') return { tag: 'Poor Metabolizer (*2/*2)', tagClass: 'tag-risk', detail: 'AA: CYP2C19 essentially non-functional. Clopidogrel is much less effective (FDA boxed warning). If you take it, do not stop without talking to your doctor; ask about alternatives. SSRIs accumulate, causing increased side effects. PPIs are more effective but risk overexposure. This is one of the most clinically actionable pharmacogenomic results.' };
       return null;
     }
   },
   {
     id: 'rs12248560', gene: 'CYP2C19', title: 'CYP2C19 *17 — Rapid Metabolizer', category: 'pharma', color: 'cyan',
     interpret: g => {
-      if (g === 'CC') return { tag: 'Normal Activity', tagClass: 'tag-normal', detail: 'CC: no *17 gain-of-function allele. Standard CYP2C19 activity.' };
-      if (g === 'CT' || g === 'TC') return { tag: 'Rapid Metabolizer (*1/*17)', tagClass: 'tag-notable', detail: 'CT: one *17 ultra-rapid allele. Faster metabolism of SSRIs (may need higher doses), PPIs (reduced effectiveness), and clopidogrel (enhanced activation, slightly higher bleeding risk). ~18% of Europeans carry this.' };
+      if (g === 'CC') return { tag: 'No *17 Found', tagClass: 'tag-info', detail: 'CC: the faster *17 version was not found. Your overall CYP2C19 type also depends on *2 and *3, shown on their own cards.' };
+      if (g === 'CT' || g === 'TC') return { tag: 'One *17 Copy (Faster)', tagClass: 'tag-notable', detail: 'CT: one *17 ultra-rapid allele. Faster metabolism of SSRIs (may need higher doses), PPIs (reduced effectiveness), and clopidogrel (enhanced activation, slightly higher bleeding risk). About 35% of Europeans have one copy. If you also carry *2 or *3, you are not a rapid metabolizer.' };
       if (g === 'TT') return { tag: 'Ultra-Rapid (*17/*17)', tagClass: 'tag-notable', detail: 'TT: ultra-rapid metabolizer. Drugs cleared very quickly. SSRIs may be ineffective at standard doses. PPIs may not suppress acid adequately. Clopidogrel works well but bleeding risk slightly increased.' };
       return null;
     }
@@ -1833,9 +1743,7 @@ const SNP_DB = [
   {
     id: 'rs1065852', gene: 'CYP2D6', title: 'CYP2D6 — Codeine/Antidepressants', category: 'pharma', color: 'red',
     interpret: g => {
-      if (g === 'GG') return { tag: 'Normal Metabolizer', tagClass: 'tag-normal', detail: 'GG: normal CYP2D6 function. Metabolizes ~25% of all drugs: codeine, tramadol, tamoxifen, many antidepressants (fluoxetine, paroxetine, venlafaxine), antipsychotics (risperidone, aripiprazole), beta-blockers (metoprolol). Standard dosing appropriate.' };
-      if (g === 'AG' || g === 'GA') return { tag: 'Intermediate Metabolizer', tagClass: 'tag-carrier', detail: 'AG: reduced CYP2D6 activity. Codeine may be less effective (reduced morphine conversion). Tamoxifen activation impaired. Antidepressants and antipsychotics may accumulate. Consider dose adjustments or alternative drugs.' };
-      if (g === 'AA') return { tag: 'Poor Metabolizer', tagClass: 'tag-risk', detail: 'AA: very low CYP2D6 activity. Codeine/tramadol will NOT produce adequate pain relief. Tamoxifen will not be properly activated (critical for breast cancer patients). Antidepressants and antipsychotics accumulate to toxic levels at standard doses. Always flag this with prescribers.' };
+      if (g === 'GG' || g === 'AG' || g === 'AA') return { tag: 'Cannot Be Determined', tagClass: 'tag-info', detail: 'CYP2D6 status needs a dedicated lab test. Genes can be deleted or duplicated, and consumer chips cannot see that. This single marker is shared by several alleles with very different function, so it does not tell you how you process codeine, tramadol, tamoxifen or antidepressants.' };
       return null;
     }
   },
@@ -1845,16 +1753,18 @@ const SNP_DB = [
     interpret: (g, all) => {
       const c2 = all['rs1799853'] || '';
       const c3 = all['rs1057910'] || '';
+      if (!['CC', 'CT', 'TT'].includes(c2) || !['AA', 'AC', 'CC'].includes(c3)) return null;
       let stars = '*1/*1';
       let tagClass = 'tag-normal';
       let risk = 'normal';
       if ((c2 === 'CT' || c2 === 'TC') && (c3 === 'AA')) { stars = '*1/*2'; tagClass = 'tag-carrier'; risk = 'intermediate'; }
-      else if ((c2 === 'TT') && (c3 === 'AA')) { stars = '*2/*2'; tagClass = 'tag-risk'; risk = 'poor'; }
+      else if ((c2 === 'TT') && (c3 === 'AA')) { stars = '*2/*2'; tagClass = 'tag-carrier'; risk = 'intermediate'; }
       else if ((c2 === 'CC') && (c3 === 'AC' || c3 === 'CA')) { stars = '*1/*3'; tagClass = 'tag-carrier'; risk = 'intermediate'; }
       else if ((c2 === 'CC') && (c3 === 'CC')) { stars = '*3/*3'; tagClass = 'tag-risk'; risk = 'poor'; }
       else if ((c2 === 'CT' || c2 === 'TC') && (c3 === 'AC' || c3 === 'CA')) { stars = '*2/*3'; tagClass = 'tag-risk'; risk = 'poor'; }
+      else if (c2 !== 'CC' || c3 !== 'AA') return null; // more variant copies than two alleles can explain
       const detail = risk === 'normal'
-        ? `CYP2C9 ${stars} (rs1799853:${c2}, rs1057910:${c3}). Normal metabolism of warfarin, NSAIDs (ibuprofen, celecoxib), losartan, and sulfonylureas.`
+        ? `No *2 or *3 found (rs1799853:${c2}, rs1057910:${c3}). Rarer reduced-function alleles, more common in African ancestry, are not checked. Expected normal metabolism of warfarin, NSAIDs (ibuprofen, celecoxib), losartan, and sulfonylureas.`
         : risk === 'intermediate'
         ? `CYP2C9 ${stars}. Reduced metabolism. Warfarin dose should be ~20-30% lower. NSAIDs clear slower (higher GI bleed risk). Celecoxib, losartan, and some sulfonylureas affected.`
         : `CYP2C9 ${stars}. Severely reduced metabolism. Warfarin dose reduction ~50% or more. High risk of NSAID-induced GI bleeding at standard doses. Critical pharmacogenomic result.`;
@@ -1864,43 +1774,43 @@ const SNP_DB = [
   {
     id: 'rs776746', gene: 'CYP3A5', title: 'CYP3A5 — Tacrolimus', category: 'pharma', color: 'green',
     interpret: g => {
-      if (g === 'CC' || g === 'TT') return { tag: 'Non-Expresser (*3/*3)', tagClass: 'tag-info', detail: 'Homozygous *3: CYP3A5 not expressed (most common in Europeans, ~85-95%). Tacrolimus levels run higher at standard doses. CYP3A4 handles the workload instead.' };
-      if (g === 'CT' || g === 'TC') return { tag: 'Intermediate (*1/*3)', tagClass: 'tag-carrier', detail: 'One functional *1 allele. Some CYP3A5 expression. May need higher tacrolimus doses post-transplant. Also affects some statins and calcium channel blockers.' };
-      if (g === 'CC') return { tag: 'Expresser (*1/*1)', tagClass: 'tag-notable', detail: 'Full CYP3A5 expression (common in African populations). Rapid tacrolimus clearance; may need 1.5-2x standard dose.' };
+      if (g === 'CC') return { tag: 'Non-Expresser (*3/*3)', tagClass: 'tag-info', detail: 'CC: two *3 copies, so CYP3A5 is not expressed. This is the most common result in Europeans. Standard tacrolimus starting doses usually apply.' };
+      if (g === 'CT') return { tag: 'Intermediate (*1/*3)', tagClass: 'tag-carrier', detail: 'CT: one working *1 copy. CPIC guidance is a higher tacrolimus starting dose (1.5-2x) with blood level monitoring. Only a transplant team should act on this.' };
+      if (g === 'TT') return { tag: 'Expresser (*1/*1)', tagClass: 'tag-notable', detail: 'TT: two working *1 copies, common in African ancestry. Tacrolimus clears faster; CPIC guidance is a 1.5-2x starting dose with blood level monitoring. *6 and *7 are not checked here.' };
       return null;
     }
   },
   {
     id: 'rs3918290', gene: 'DPYD', title: 'DPYD — Fluoropyrimidine Toxicity', category: 'pharma', color: 'red',
     interpret: g => {
-      if (g === 'CC' || g === 'GG') return { tag: 'Normal DPD Activity', tagClass: 'tag-normal', detail: 'Reference genotype. Normal dihydropyrimidine dehydrogenase. Standard fluoropyrimidine (5-FU, capecitabine) dosing is safe.' };
-      if (g === 'CT' || g === 'TC' || g === 'AG' || g === 'GA') return { tag: 'Partial DPD Deficiency', tagClass: 'tag-risk', detail: 'Heterozygous DPYD*2A. DPD activity reduced ~50%. Standard 5-FU/capecitabine doses cause severe, potentially fatal toxicity. Dose must be reduced by at least 50%. Pre-treatment DPYD testing is now mandated in the EU.' };
-      if (g === 'TT' || g === 'AA') return { tag: 'Complete DPD Deficiency', tagClass: 'tag-risk', detail: 'Homozygous DPYD*2A. No DPD activity. 5-FU/capecitabine is CONTRAINDICATED. Standard doses are likely fatal. This must be flagged to any oncologist.' };
+      if (g === 'CC') return { tag: 'No DPYD*2A Found', tagClass: 'tag-normal', detail: 'CC: this one variant was not found. That does NOT mean 5-FU or capecitabine is safe for you: other DPYD variants also cause severe toxicity. FDA labels advise DPYD testing before these drugs.' };
+      if (g === 'CT') return { tag: 'DPYD*2A Carrier', tagClass: 'tag-risk', detail: 'CT: one non-working DPYD copy. Standard 5-FU or capecitabine doses can cause severe or fatal toxicity. CPIC guidance is a 50% lower starting dose. Any oncologist must know this; confirm it with a clinical test.' };
+      if (g === 'TT') return { tag: 'No DPD Activity Expected', tagClass: 'tag-risk', detail: 'TT: two non-working DPYD copies. 5-FU and capecitabine should be avoided; standard doses are likely to be fatal. Any oncologist must know this; confirm it with a clinical test.' };
       return null;
     }
   },
   {
     id: 'rs887829', gene: 'UGT1A1', title: 'UGT1A1 — Irinotecan/Gilbert', category: 'pharma', color: 'yellow',
     interpret: g => {
-      if (g === 'CC' || g === 'TT') return { tag: 'Normal Conjugation', tagClass: 'tag-normal', detail: 'UGT1A1*1/*1. Normal bilirubin glucuronidation. Standard irinotecan dosing. No Gilbert syndrome.' };
-      if (g === 'CT' || g === 'TC') return { tag: 'Intermediate (*1/*28)', tagClass: 'tag-carrier', detail: 'Heterozygous *28. Mildly reduced UGT1A1 activity. May have slightly elevated bilirubin. Irinotecan toxicity risk modestly increased; monitor closely.' };
-      if (g === 'CC') return { tag: '*28/*28 — Gilbert Syndrome', tagClass: 'tag-notable', detail: 'Homozygous *28. Reduced UGT1A1 activity. Causes Gilbert syndrome (benign elevated bilirubin, mild jaundice). Irinotecan dose should be reduced (3-4x toxicity risk at standard dose). Also affects atazanavir (HIV) metabolism.' };
+      if (g === 'CC') return { tag: 'Normal Conjugation', tagClass: 'tag-normal', detail: 'CC: no copies of the *80 marker, which nearly always travels with *28. Normal bilirubin processing expected.' };
+      if (g === 'CT') return { tag: 'Intermediate (one *80 copy)', tagClass: 'tag-carrier', detail: 'CT: one copy of *80, which nearly always travels with *28. Mildly reduced UGT1A1. Bilirubin may run slightly high.' };
+      if (g === 'TT') return { tag: 'Reduced UGT1A1 (Gilbert Syndrome Likely)', tagClass: 'tag-risk', detail: 'TT: two copies of *80, which nearly always travels with *28/*28. This is the usual genetic cause of Gilbert syndrome (harmless, mildly raised bilirubin). It also raises the risk of severe irinotecan side effects and of jaundice on atazanavir. Tell your doctor before either drug.' };
       return null;
     }
   },
   {
     id: 'rs2032582', gene: 'ABCB1/MDR1', title: 'P-Glycoprotein (Drug Efflux)', category: 'pharma', color: 'blue',
     interpret: g => {
-      if (g === 'GG') return { tag: 'Normal P-gp Activity', tagClass: 'tag-normal', detail: 'GG: normal P-glycoprotein expression. This membrane pump controls drug absorption and brain penetration for digoxin, cyclosporine, HIV protease inhibitors, some statins, and many cancer drugs.' };
-      if (g === 'GT' || g === 'TG' || g === 'GA' || g === 'AG') return { tag: 'Intermediate', tagClass: 'tag-carrier', detail: 'Heterozygous: intermediate P-gp activity. Drug levels may be slightly higher than expected for substrates like digoxin, cyclosporine, and some chemotherapy agents.' };
-      if (g === 'TT' || g === 'AA') return { tag: 'Reduced Efflux', tagClass: 'tag-notable', detail: 'Homozygous variant: reduced P-glycoprotein. Higher drug absorption and brain penetration. Digoxin and cyclosporine may reach higher levels. Some CNS drugs may be more effective (or have more side effects).' };
+      if (g === 'CC') return { tag: 'Common Version', tagClass: 'tag-info', detail: 'CC: the common ABCB1 version. Studies of this marker and drug levels conflict, and no dosing guideline uses it.' };
+      if (g === 'AC' || g === 'CT') return { tag: 'One Variant Copy', tagClass: 'tag-info', detail: 'One ABCB1 variant copy. Studies conflict, and no dosing guideline uses this marker.' };
+      if (g === 'AA' || g === 'AT' || g === 'TT') return { tag: 'Two Variant Copies', tagClass: 'tag-info', detail: 'Two ABCB1 variant copies. Studies conflict, and no dosing guideline uses this marker.' };
       return null;
     }
   },
   {
     id: 'rs4986893', gene: 'CYP2C19', title: 'CYP2C19 *3', category: 'pharma', color: 'yellow',
     interpret: g => {
-      if (g === 'GG') return { tag: 'No *3 Allele', tagClass: 'tag-normal', detail: 'GG: no CYP2C19*3 loss-of-function allele. *3 is rare in Europeans (~0.04%) but found in 2-9% of Asians.' };
+      if (g === 'GG') return { tag: 'No *3 Found', tagClass: 'tag-normal', detail: 'GG: no CYP2C19*3 loss-of-function allele. *3 is rare in Europeans (~0.04%) but found in 2-9% of Asians.' };
       if (g === 'GA' || g === 'AG') return { tag: '*3 Carrier', tagClass: 'tag-carrier', detail: 'GA: one *3 allele. Complete loss of function on this allele. Combined with your *2 status determines your overall CYP2C19 phenotype. Important for clopidogrel and SSRIs.' };
       if (g === 'AA') return { tag: '*3/*3 — Non-Functional', tagClass: 'tag-risk', detail: 'AA: homozygous *3. CYP2C19 non-functional. Same clinical implications as *2/*2: clopidogrel failure, SSRI accumulation, PPI overexposure.' };
       return null;
@@ -1913,15 +1823,15 @@ const SNP_DB = [
     interpret: g => {
       if (g === 'GG') return { tag: 'Normal Metabolizer', tagClass: 'tag-normal', detail: 'GG (*1/*1): normal CYP2B6 activity. Standard metabolism of efavirenz (HIV), bupropion (depression/smoking cessation), cyclophosphamide (chemo), methadone, and ketamine.' };
       if (g === 'GT' || g === 'TG') return { tag: 'Intermediate (*1/*6)', tagClass: 'tag-carrier', detail: 'GT: intermediate CYP2B6 activity. Efavirenz levels 40-75% higher; increased CNS side effects (vivid dreams, dizziness). Lower bupropion activation. Consider efavirenz dose reduction or switch to dolutegravir.' };
-      if (g === 'TT') return { tag: 'Poor Metabolizer (*6/*6)', tagClass: 'tag-risk', detail: 'TT: severely reduced CYP2B6. Efavirenz levels 3-4x higher than normal (high toxicity risk). Bupropion poorly activated. Methadone clearance impaired. ~6% of Africans, ~3% of Europeans. Dose reductions or alternative drugs needed.' };
+      if (g === 'TT') return { tag: 'Poor Metabolizer (*6/*6)', tagClass: 'tag-risk', detail: 'TT: severely reduced CYP2B6. Efavirenz levels 3-4x higher than normal (high toxicity risk). Bupropion poorly activated. Methadone clearance impaired. About 14% of people with African ancestry and 5-6% of Europeans have this result. Dose reductions or alternative drugs needed.' };
       return null;
     }
   },
   {
     id: 'rs1799930', gene: 'NAT2', title: 'NAT2 \u2014 Acetylator Status', category: 'pharma', color: 'yellow',
     interpret: g => {
-      if (g === 'GG') return { tag: 'Rapid Acetylator', tagClass: 'tag-normal', detail: 'GG: normal NAT2 activity. Fast acetylation of isoniazid (TB), hydralazine (blood pressure), sulfonamide antibiotics, caffeine, and aromatic amine carcinogens. Standard drug dosing.' };
-      if (g === 'AG' || g === 'GA') return { tag: 'Intermediate Acetylator', tagClass: 'tag-carrier', detail: 'AG: intermediate NAT2 activity. One slow-acetylator allele. Drug levels modestly higher for isoniazid and hydralazine. Monitor for side effects.' };
+      if (g === 'GG') return { tag: 'No *6 Found', tagClass: 'tag-info', detail: 'GG: this slow variant was not found. Other common slow variants (*5, *7) are not checked by this card, so you could still be a slow acetylator. NAT2 handles acetylation of isoniazid (TB), hydralazine (blood pressure), sulfonamide antibiotics, caffeine, and aromatic amine carcinogens.' };
+      if (g === 'AG' || g === 'GA') return { tag: 'One Slow Copy (*6)', tagClass: 'tag-carrier', detail: 'AG: one slow-acetylator allele. A second slow variant elsewhere would make you a slow acetylator. Drug levels modestly higher for isoniazid and hydralazine. Monitor for side effects.' };
       if (g === 'AA') return { tag: 'Slow Acetylator', tagClass: 'tag-risk', detail: 'AA: slow acetylator (~50-70% of Europeans). Isoniazid accumulates, increasing hepatotoxicity and peripheral neuropathy risk. Hydralazine causes lupus-like syndrome risk. Slow acetylators also clear aromatic amine carcinogens slower.' };
       return null;
     }
@@ -1929,9 +1839,9 @@ const SNP_DB = [
   {
     id: 'rs1142345', gene: 'TPMT', title: 'TPMT \u2014 Thiopurine Toxicity', category: 'pharma', color: 'red',
     interpret: g => {
-      if (g === 'AA' || g === 'CC') return { tag: 'Normal TPMT', tagClass: 'tag-normal', detail: 'Reference: normal thiopurine methyltransferase. Standard doses of azathioprine (Imuran), 6-mercaptopurine, and 6-thioguanine are safe.' };
-      if (g === 'AG' || g === 'GA' || g === 'AC' || g === 'CA') return { tag: 'Intermediate TPMT', tagClass: 'tag-carrier', detail: 'Heterozygous: intermediate TPMT activity. Thiopurine dose reduction to 30-70% recommended. Without adjustment, bone marrow suppression (low WBC) can occur. ~10% of people carry one variant.' };
-      if (g === 'GG') return { tag: 'Deficient TPMT', tagClass: 'tag-risk', detail: 'Homozygous variant: very low or absent TPMT. Standard thiopurine doses are LETHAL (severe pancytopenia). Dose must be reduced to 10% or alternative therapy used. ~0.3% of people. Critical pharmacogenomic result.' };
+      if (g === 'TT') return { tag: 'No TPMT*3C Found', tagClass: 'tag-normal', detail: 'TT: this variant was not found. Other TPMT variants and NUDT15 also affect azathioprine, mercaptopurine and thioguanine, so this alone does not prove standard doses are safe.' };
+      if (g === 'CT') return { tag: 'TPMT Carrier (Intermediate)', tagClass: 'tag-carrier', detail: 'CT: one reduced TPMT copy. Standard doses of azathioprine, mercaptopurine or thioguanine can suppress bone marrow. CPIC guidance is a lower starting dose (30-80% of normal). Confirm with a clinical test first.' };
+      if (g === 'CC') return { tag: 'TPMT Deficient', tagClass: 'tag-risk', detail: 'CC: two reduced TPMT copies. Standard thiopurine doses can cause life-threatening bone marrow suppression. CPIC guidance is a drastically reduced dose or a different drug. Any prescriber must know this; confirm with a clinical test.' };
       return null;
     }
   },
@@ -1967,8 +1877,9 @@ const SNP_DB = [
   {
     id: 'rs12916', gene: 'HMGCR', title: 'HMGCR \u2014 Statin Target', category: 'cardiovascular', color: 'blue',
     interpret: g => {
-      if (g === 'CC' || g === 'TT') return { tag: 'Normal HMG-CoA Reductase', tagClass: 'tag-info', detail: 'Reference: normal HMGCR expression. HMGCR is the enzyme that statins inhibit.' };
-      if (g === 'CT' || g === 'TC') return { tag: 'Naturally Lower Cholesterol', tagClass: 'tag-normal', detail: 'CT: ~2-3% lower LDL per allele. Mimics a mild statin effect. Predicts better response to statin therapy.' };
+      if (g === 'TT') return { tag: 'Slightly Lower LDL', tagClass: 'tag-normal', detail: 'TT: the version tied to slightly lower LDL cholesterol. HMGCR is the enzyme statins block.' };
+      if (g === 'CT') return { tag: 'Intermediate', tagClass: 'tag-info', detail: 'CT: one copy of the version tied to slightly higher LDL. The effect is about 2-3 mg/dL per copy.' };
+      if (g === 'CC') return { tag: 'Slightly Higher LDL', tagClass: 'tag-info', detail: 'CC: two copies of the version tied to slightly higher LDL. The effect is small, about 2-3 mg/dL per copy.' };
       return null;
     }
   },
@@ -2028,31 +1939,14 @@ const SNP_DB = [
       return null;
     }
   },
-  {
-    id: 'rs8065080', gene: 'TRPV1', title: 'TRPV1 \u2014 Heat/Capsaicin Pain', category: 'pharma', color: 'orange',
-    interpret: g => {
-      if (g === 'CC') return { tag: 'Normal Heat/Spice Sensitivity', tagClass: 'tag-info', detail: 'CC: normal TRPV1. Standard sensitivity to heat, capsaicin, and inflammatory pain.' };
-      if (g === 'CT' || g === 'TC') return { tag: 'Reduced Sensitivity', tagClass: 'tag-info', detail: 'CT: mildly reduced TRPV1 sensitivity. Better spicy food and heat tolerance.' };
-      if (g === 'TT') return { tag: 'Lower Heat/Spice Sensitivity', tagClass: 'tag-normal', detail: 'TT: reduced TRPV1 activity. Lower capsaicin, heat, and inflammatory pain sensitivity. You likely handle spicy food well.' };
-      return null;
-    }
-  },
 
   // ---- NUTRIGENOMICS (wave 2) ----
   {
     id: 'rs174547', gene: 'FADS1', title: 'FADS1 \u2014 Omega-3/6 Conversion', category: 'nutrition', color: 'orange',
     interpret: g => {
-      if (g === 'CC') return { tag: 'Efficient Converter', tagClass: 'tag-normal', detail: 'CC: high FADS1 desaturase activity. Efficiently converts plant omega-3 (ALA) to EPA/DHA. Also produces more arachidonic acid (pro-inflammatory). Balance omega-6 intake.' };
-      if (g === 'CT' || g === 'TC') return { tag: 'Intermediate', tagClass: 'tag-carrier', detail: 'CT: intermediate FADS1. Pre-formed EPA/DHA from fish/algae oil is more reliable than flaxseed.' };
-      if (g === 'TT') return { tag: 'Poor Converter', tagClass: 'tag-risk', detail: 'TT: low FADS1 activity. Cannot efficiently convert plant ALA to EPA/DHA. Flaxseed provides minimal usable omega-3. Direct EPA/DHA supplementation (fish/algae oil) is important.' };
-      return null;
-    }
-  },
-  {
-    id: 'rs1805313', gene: 'TCN2', title: 'TCN2 \u2014 B12 Transport', category: 'nutrition', color: 'blue',
-    interpret: g => {
-      if (g === 'CC' || g === 'GG') return { tag: 'Normal B12 Transport', tagClass: 'tag-normal', detail: 'Reference: normal transcobalamin II. Efficient B12 delivery into cells.' };
-      if (g === 'CG' || g === 'GC') return { tag: 'Reduced Transport', tagClass: 'tag-carrier', detail: 'Heterozygous: mildly reduced holotranscobalamin. Cells receive less B12 even if serum B12 appears normal. Check holotranscobalamin (active B12) rather than total B12.' };
+      if (g === 'TT') return { tag: 'Efficient Converter', tagClass: 'tag-normal', detail: 'TT: high FADS1 desaturase activity. Efficiently converts plant omega-3 (ALA) to EPA/DHA. Also produces more arachidonic acid (pro-inflammatory). Balance omega-6 intake.' };
+      if (g === 'TC' || g === 'CT') return { tag: 'Intermediate', tagClass: 'tag-carrier', detail: 'TC: intermediate FADS1. Pre-formed EPA/DHA from fish/algae oil is more reliable than flaxseed.' };
+      if (g === 'CC') return { tag: 'Poor Converter', tagClass: 'tag-risk', detail: 'CC: low FADS1 activity. Cannot efficiently convert plant ALA to EPA/DHA. Flaxseed provides minimal usable omega-3. Direct EPA/DHA supplementation (fish/algae oil) is important.' };
       return null;
     }
   },
@@ -2061,9 +1955,9 @@ const SNP_DB = [
   {
     id: 'rs6166', gene: 'FSHR', title: 'FSH Receptor \u2014 Ovarian Response', category: 'hormones', color: 'pink',
     interpret: g => {
-      if (g === 'AA') return { tag: 'Asn/Asn \u2014 Good Response', tagClass: 'tag-normal', detail: 'AA (Asn680): higher FSH receptor sensitivity. Better ovarian response in IVF. Associated with slightly higher ovarian reserve.' };
-      if (g === 'AG' || g === 'GA') return { tag: 'Asn/Ser \u2014 Intermediate', tagClass: 'tag-info', detail: 'AG: intermediate FSH receptor sensitivity. Standard IVF response.' };
-      if (g === 'GG') return { tag: 'Ser/Ser \u2014 Reduced Response', tagClass: 'tag-carrier', detail: 'GG (Ser680): reduced FSH receptor sensitivity. May need higher gonadotropin doses in IVF. Does not affect natural fertility significantly.' };
+      if (g === 'TT') return { tag: 'Asn/Asn \u2014 Good Response', tagClass: 'tag-normal', detail: 'TT (Asn680): higher FSH receptor sensitivity. Better ovarian response in IVF. Associated with slightly higher ovarian reserve.' };
+      if (g === 'TC' || g === 'CT') return { tag: 'Asn/Ser \u2014 Intermediate', tagClass: 'tag-info', detail: 'TC: intermediate FSH receptor sensitivity. Standard IVF response.' };
+      if (g === 'CC') return { tag: 'Ser/Ser \u2014 Reduced Response', tagClass: 'tag-carrier', detail: 'CC (Ser680): reduced FSH receptor sensitivity. May need higher gonadotropin doses in IVF. Does not affect natural fertility significantly.' };
       return null;
     }
   },
@@ -2083,25 +1977,25 @@ const SNP_DB = [
     interpret: g => {
       if (g === 'GG') return { tag: 'Lower Risk', tagClass: 'tag-normal', detail: 'GG: no risk alleles at 9p21, the strongest common genetic risk locus for coronary artery disease and myocardial infarction. This region regulates cell cycle genes (CDKN2A/B) that affect arterial smooth muscle.' };
       if (g === 'GC' || g === 'CG') return { tag: 'One Risk Allele (~1.3x)', tagClass: 'tag-carrier', detail: 'GC: one copy of the 9p21 risk allele. ~1.3x increased risk of CAD. This risk is independent of traditional factors (cholesterol, blood pressure) and additive with them.' };
-      if (g === 'CC') return { tag: 'Two Risk Alleles (~1.6x)', tagClass: 'tag-risk', detail: 'CC: homozygous 9p21 risk. ~1.6x increased coronary artery disease risk. Affects ~25% of Europeans. Risk is modifiable by diet (Mediterranean diet nearly eliminates the excess risk in carriers).' };
+      if (g === 'CC') return { tag: 'Two Risk Alleles (~1.6x)', tagClass: 'tag-risk', detail: 'CC: homozygous 9p21 risk. ~1.6x increased coronary artery disease risk. Affects ~25% of Europeans. Healthy diet, exercise and not smoking lower heart risk whatever your genotype.' };
       return null;
     }
   },
   {
     id: 'rs10455872', gene: 'LPA', title: 'Lipoprotein(a)', category: 'cardiovascular', color: 'red',
     interpret: g => {
-      if (g === 'AA' || g === 'GG') return { tag: 'Normal Lp(a)', tagClass: 'tag-normal', detail: 'Reference genotype. Normal lipoprotein(a) levels expected. Lp(a) is an independent cardiovascular risk factor that is almost entirely genetically determined.' };
-      if (g === 'AG' || g === 'GA') return { tag: 'Elevated Lp(a)', tagClass: 'tag-risk', detail: 'One risk allele: Lp(a) likely elevated (>50 nmol/L). Lp(a) is a sticky, inflammatory lipoprotein that promotes atherosclerosis and clotting. Unlike LDL, it does not respond to diet or statins. PCSK9 inhibitors and emerging antisense therapies (pelacarsen) can reduce it. Get your Lp(a) measured; if elevated, intensify other risk factor management.' };
-      if (g === 'GG' || g === 'AA') return { tag: 'High Lp(a)', tagClass: 'tag-risk', detail: 'Homozygous: very high Lp(a) expected. Strong independent cardiovascular risk. Get Lp(a) blood test. Discuss with cardiologist.' };
+      if (g === 'AA') return { tag: 'Marker Not Found', tagClass: 'tag-normal', detail: 'AA: this Lp(a)-raising marker was not found. Other variants also raise Lp(a), so only a blood test tells you your level.' };
+      if (g === 'AG') return { tag: 'Likely Raised Lp(a)', tagClass: 'tag-risk', detail: 'AG: one copy of a marker strongly tied to high Lp(a), an inherited risk factor for heart disease and aortic valve narrowing. Ask for a one-time Lp(a) blood test.' };
+      if (g === 'GG') return { tag: 'Likely Very High Lp(a)', tagClass: 'tag-risk', detail: 'GG: two copies of a marker strongly tied to high Lp(a), an inherited risk factor for heart disease and aortic valve narrowing. Ask for an Lp(a) blood test and discuss it with your doctor.' };
       return null;
     }
   },
   {
     id: 'rs1800896', gene: 'IL-10', title: 'IL-10 — Anti-inflammatory', category: 'cardiovascular', color: 'green',
     interpret: g => {
-      if (g === 'GG') return { tag: 'Higher IL-10 Producer', tagClass: 'tag-normal', detail: 'GG: higher IL-10 production. IL-10 is anti-inflammatory, balancing the pro-inflammatory cytokines. Associated with better cardiovascular outcomes and lower autoimmune risk.' };
-      if (g === 'AG' || g === 'GA') return { tag: 'Intermediate IL-10', tagClass: 'tag-info', detail: 'AG: intermediate IL-10 production. Balanced inflammatory regulation.' };
-      if (g === 'AA') return { tag: 'Lower IL-10', tagClass: 'tag-carrier', detail: 'AA: lower IL-10 production. Reduced anti-inflammatory capacity. When combined with high IL-6 (pro-inflammatory), creates a more inflammatory overall profile. Anti-inflammatory lifestyle especially important.' };
+      if (g === 'CC') return { tag: 'Higher IL-10 Producer', tagClass: 'tag-normal', detail: 'CC: higher IL-10 production. IL-10 is anti-inflammatory, balancing the pro-inflammatory cytokines. Associated with better cardiovascular outcomes and lower autoimmune risk.' };
+      if (g === 'TC' || g === 'CT') return { tag: 'Intermediate IL-10', tagClass: 'tag-info', detail: 'TC: intermediate IL-10 production. Balanced inflammatory regulation.' };
+      if (g === 'TT') return { tag: 'Lower IL-10', tagClass: 'tag-carrier', detail: 'TT: lower IL-10 production. Reduced anti-inflammatory capacity. When combined with high IL-6 (pro-inflammatory), creates a more inflammatory overall profile. Anti-inflammatory lifestyle especially important.' };
       return null;
     }
   },
@@ -2144,20 +2038,9 @@ const SNP_DB = [
 
   // ---- MENTAL HEALTH ----
   {
-    id: 'rs25531', gene: 'SLC6A4', title: 'Serotonin Transporter (5-HTTLPR)', category: 'mental', color: 'purple',
-    interpret: g => {
-      if (g === 'AA' || g === 'TT') return { tag: 'Long/Long — Resilient', tagClass: 'tag-normal', detail: 'L/L: higher serotonin transporter expression. More efficient serotonin reuptake. Associated with better stress resilience, lower depression risk, and better SSRI response. The "resilient" genotype in gene-environment interaction studies.' };
-      if (g === 'AG' || g === 'GA' || g === 'AC' || g === 'CA') return { tag: 'Long/Short — Intermediate', tagClass: 'tag-carrier', detail: 'L/S: intermediate serotonin transporter expression. Mildly increased sensitivity to stressful life events. Moderate depression risk. SSRIs typically effective.' };
-      if (g === 'GG' || g === 'CC') return { tag: 'Short/Short — Sensitive', tagClass: 'tag-notable', detail: 'S/S: lowest serotonin transporter expression. Heightened amygdala reactivity to negative stimuli. Higher risk of depression and anxiety following stressful events. However, also more responsive to positive environments ("differential susceptibility"). SSRIs may be less effective; SNRIs or therapy may be preferable. Exercise and social support are especially protective.' };
-      return null;
-    }
-  },
-  {
     id: 'rs6311', gene: 'HTR2A', title: 'Serotonin 2A Receptor', category: 'mental', color: 'purple',
     interpret: g => {
-      if (g === 'CC') return { tag: 'Higher Expression', tagClass: 'tag-info', detail: 'CC: higher HTR2A expression. More serotonin 2A receptors. Generally associated with better mood stability. May have stronger psychedelic response (5-HT2A is the primary target of psilocybin/LSD).' };
-      if (g === 'CT' || g === 'TC') return { tag: 'Intermediate', tagClass: 'tag-info', detail: 'CT: intermediate receptor expression. Balanced serotonin 2A signaling.' };
-      if (g === 'TT') return { tag: 'Lower Expression', tagClass: 'tag-carrier', detail: 'TT: lower HTR2A expression. Associated with higher anxiety, depression susceptibility, and altered antidepressant response. Some studies link it to better response to atypical antipsychotics.' };
+      if (g === 'CC' || g === 'CT' || g === 'TT') return { tag: 'Research Marker Only', tagClass: 'tag-info', detail: 'HTR2A makes the serotonin 2A receptor. Studies disagree on which version of this marker raises or lowers it, and the effect differs by tissue. No result here predicts mood or medication response.' };
       return null;
     }
   },
@@ -2171,29 +2054,11 @@ const SNP_DB = [
     }
   },
   {
-    id: 'rs6323', gene: 'MAOA', title: 'MAOA — Monoamine Oxidase A', category: 'mental', color: 'purple',
-    interpret: g => {
-      if (g === 'TT') return { tag: 'Higher MAO-A Activity', tagClass: 'tag-info', detail: 'TT: higher MAO-A activity. Faster breakdown of serotonin, dopamine, and norepinephrine. Associated with lower aggression but potentially lower baseline mood. MAOIs would be more effective.' };
-      if (g === 'GT' || g === 'TG') return { tag: 'Intermediate', tagClass: 'tag-info', detail: 'GT: intermediate MAO-A activity. Balanced monoamine breakdown.' };
-      if (g === 'GG') return { tag: 'Lower MAO-A Activity', tagClass: 'tag-notable', detail: 'GG: lower MAO-A expression. Slower serotonin/dopamine breakdown. The "warrior gene" in media (misleading). Higher baseline monoamines; associated with reactive aggression only in context of childhood adversity (gene-environment interaction). In positive environments, associated with better mood and prosocial behavior.' };
-      return null;
-    }
-  },
-  {
     id: 'rs6295', gene: 'HTR1A', title: 'Serotonin 1A Receptor', category: 'mental', color: 'purple',
     interpret: g => {
-      if (g === 'CC') return { tag: 'Normal 5-HT1A', tagClass: 'tag-normal', detail: 'CC: normal serotonin 1A autoreceptor function. Standard serotonin self-regulation. Better antidepressant response expected.' };
-      if (g === 'CG' || g === 'GC') return { tag: 'Intermediate', tagClass: 'tag-carrier', detail: 'CG: intermediate 5-HT1A autoreceptor density. Modestly higher depression risk.' };
-      if (g === 'GG') return { tag: 'Higher Autoreceptor Density', tagClass: 'tag-carrier', detail: 'GG: higher 5-HT1A autoreceptor density. These autoreceptors suppress serotonin release. Net effect: less serotonin signaling. Associated with higher depression risk, anxiety, and reduced SSRI response. The 5-HT1A receptor is a key drug target (buspirone, vilazodone).' };
-      return null;
-    }
-  },
-  {
-    id: 'rs4570625', gene: 'TPH2', title: 'TPH2 — Serotonin Synthesis', category: 'mental', color: 'green',
-    interpret: g => {
-      if (g === 'GG') return { tag: 'Normal Serotonin Synthesis', tagClass: 'tag-normal', detail: 'GG: normal tryptophan hydroxylase 2 activity. TPH2 is the rate-limiting enzyme for brain serotonin production.' };
-      if (g === 'GT' || g === 'TG') return { tag: 'Reduced Synthesis', tagClass: 'tag-carrier', detail: 'GT: one variant allele. Mildly reduced brain serotonin synthesis. Associated with increased amygdala reactivity and anxiety susceptibility.' };
-      if (g === 'TT') return { tag: 'Most Reduced', tagClass: 'tag-risk', detail: 'TT: both variant alleles. Most reduced TPH2 activity. Lower brain serotonin production. Associated with major depression, anxiety disorders, and suicidal behavior in clinical studies. Adequate tryptophan intake (turkey, eggs, nuts) and exercise support serotonin synthesis.' };
+      if (g === 'GG') return { tag: 'Normal 5-HT1A', tagClass: 'tag-normal', detail: 'GG: normal serotonin 1A autoreceptor function. Standard serotonin self-regulation. Better antidepressant response expected.' };
+      if (g === 'GC' || g === 'CG') return { tag: 'Intermediate', tagClass: 'tag-carrier', detail: 'GC: intermediate 5-HT1A autoreceptor density. Modestly higher depression risk.' };
+      if (g === 'CC') return { tag: 'Higher Autoreceptor Density', tagClass: 'tag-carrier', detail: 'CC: higher 5-HT1A autoreceptor density. These autoreceptors suppress serotonin release. Net effect: less serotonin signaling. Associated with higher depression risk, anxiety, and reduced SSRI response. The 5-HT1A receptor is a key drug target (buspirone, vilazodone).' };
       return null;
     }
   },
@@ -2202,9 +2067,9 @@ const SNP_DB = [
   {
     id: 'rs13202464', gene: 'HLA-B*27', title: 'HLA-B27 — Ankylosing Spondylitis', category: 'autoimmune', color: 'red',
     interpret: g => {
-      if (g === 'GG') return { tag: 'B27 Negative', tagClass: 'tag-normal', detail: 'GG: likely HLA-B27 negative. Very low risk for ankylosing spondylitis and reactive arthritis from this locus. (Note: this tag SNP is a proxy, not a direct B27 test.)' };
-      if (g === 'AG' || g === 'GA') return { tag: 'Possible B27 Carrier', tagClass: 'tag-carrier', detail: 'AG: may carry one HLA-B27 allele (tag SNP proxy). If B27 positive, 5-20% lifetime risk of ankylosing spondylitis (inflammatory back pain). B27 is also associated with anterior uveitis and reactive arthritis. Only ~5-6% of B27 carriers develop AS.' };
-      if (g === 'AA') return { tag: 'Likely B27 Positive', tagClass: 'tag-risk', detail: 'AA: likely HLA-B27 positive. Watch for inflammatory back pain (worse in morning, improves with movement, onset before age 40). Early detection and treatment with biologics (TNF inhibitors, IL-17 inhibitors) can prevent spinal fusion.' };
+      if (g === 'AA') return { tag: 'B27 Tag Not Found', tagClass: 'tag-normal', detail: 'AA: the HLA-B27 marker was not found. This tag was validated mainly in Han Chinese studies and is less certain in other ancestries. A lab HLA-B27 test is the real answer.' };
+      if (g === 'AG') return { tag: 'Possible B27 Carrier', tagClass: 'tag-carrier', detail: 'AG: one copy of a marker that can travel with HLA-B27. It is a proxy, validated mainly in Han Chinese studies, so many people with it are B27 negative. Most B27 carriers never get ankylosing spondylitis. If you have long-lasting morning back stiffness, ask about a lab HLA-B27 test.' };
+      if (g === 'GG') return { tag: 'Possible B27 Carrier (Two Copies)', tagClass: 'tag-carrier', detail: 'GG: two copies of a marker that can travel with HLA-B27. It is a proxy, not a B27 test. Ask about a lab test if you have inflammatory back pain.' };
       return null;
     }
   },
@@ -2220,9 +2085,9 @@ const SNP_DB = [
   {
     id: 'rs3087243', gene: 'CTLA4', title: 'CTLA-4 — Immune Checkpoint', category: 'autoimmune', color: 'green',
     interpret: g => {
-      if (g === 'GG') return { tag: 'Normal Immune Regulation', tagClass: 'tag-normal', detail: 'GG: normal CTLA-4 expression. CTLA-4 is an immune checkpoint that prevents T-cells from attacking your own tissues. (Ipilimumab, a cancer drug, works by blocking CTLA-4 to unleash immune attack on tumors.)' };
-      if (g === 'AG' || g === 'GA') return { tag: 'Mildly Reduced', tagClass: 'tag-carrier', detail: 'AG: one risk allele. Slightly reduced CTLA-4 function. Modest increase in risk for Graves disease, type 1 diabetes, and Hashimoto thyroiditis.' };
-      if (g === 'AA') return { tag: 'Reduced Checkpoint', tagClass: 'tag-carrier', detail: 'AA: most reduced CTLA-4 expression. Lower immune checkpoint activity means your immune system is slightly more likely to attack self-tissues. Associated with autoimmune thyroid disease, T1D, and celiac disease.' };
+      if (g === 'AA') return { tag: 'Normal Immune Regulation', tagClass: 'tag-normal', detail: 'AA: normal CTLA-4 expression. CTLA-4 is an immune checkpoint that prevents T-cells from attacking your own tissues. (Ipilimumab, a cancer drug, works by blocking CTLA-4 to unleash immune attack on tumors.)' };
+      if (g === 'GA' || g === 'AG') return { tag: 'Mildly Reduced', tagClass: 'tag-carrier', detail: 'GA: one risk allele. Slightly reduced CTLA-4 function. Modest increase in risk for Graves disease, type 1 diabetes, and Hashimoto thyroiditis.' };
+      if (g === 'GG') return { tag: 'Reduced Checkpoint', tagClass: 'tag-carrier', detail: 'GG: most reduced CTLA-4 expression. Lower immune checkpoint activity means your immune system is slightly more likely to attack self-tissues. Associated with autoimmune thyroid disease, T1D, and celiac disease.' };
       return null;
     }
   },
@@ -2231,9 +2096,9 @@ const SNP_DB = [
   {
     id: 'rs4880', gene: 'SOD2/MnSOD', title: 'SOD2 — Superoxide Dismutase', category: 'detox', color: 'yellow',
     interpret: g => {
-      if (g === 'TT') return { tag: 'Ala/Ala — Higher Activity', tagClass: 'tag-normal', detail: 'TT (Ala/Ala): efficient mitochondrial SOD2 targeting. Higher superoxide detoxification in mitochondria. Good baseline antioxidant defense.' };
-      if (g === 'CT' || g === 'TC') return { tag: 'Ala/Val — Intermediate', tagClass: 'tag-info', detail: 'CT (Ala/Val): intermediate SOD2 activity. One efficient and one less efficient allele.' };
-      if (g === 'CC') return { tag: 'Val/Val — Reduced Activity', tagClass: 'tag-carrier', detail: 'CC (Val/Val): SOD2 protein does not fold optimally in mitochondria. Reduced superoxide clearance, leading to more mitochondrial oxidative stress. Antioxidant support (NAC, vitamin C, CoQ10) and avoiding excessive iron/copper intake helps reduce oxidative load.' };
+      if (g === 'GG') return { tag: 'Ala/Ala — Higher Activity', tagClass: 'tag-normal', detail: 'GG (Ala/Ala): efficient mitochondrial SOD2 targeting. Higher superoxide detoxification in mitochondria. Good baseline antioxidant defense.' };
+      if (g === 'AG' || g === 'GA') return { tag: 'Ala/Val — Intermediate', tagClass: 'tag-info', detail: 'AG (Ala/Val): intermediate SOD2 activity. One efficient and one less efficient allele.' };
+      if (g === 'AA') return { tag: 'Val/Val — Reduced Activity', tagClass: 'tag-carrier', detail: 'AA (Val/Val): SOD2 protein does not fold optimally in mitochondria. Reduced superoxide clearance, leading to more mitochondrial oxidative stress. Antioxidant support (NAC, vitamin C, CoQ10) and avoiding excessive iron/copper intake helps reduce oxidative load.' };
       return null;
     }
   },
@@ -2249,27 +2114,18 @@ const SNP_DB = [
   {
     id: 'rs1800566', gene: 'NQO1', title: 'NQO1 — Quinone Reductase', category: 'detox', color: 'yellow',
     interpret: g => {
-      if (g === 'CC') return { tag: 'Normal NQO1', tagClass: 'tag-normal', detail: 'CC: full NQO1 (NAD(P)H:quinone oxidoreductase) activity. Detoxifies quinones, activates CoQ10, protects against oxidative stress. Also activates some cancer prodrugs.' };
-      if (g === 'CT' || g === 'TC') return { tag: 'Reduced Activity', tagClass: 'tag-carrier', detail: 'CT: ~50% NQO1 activity. Reduced ability to detoxify benzene metabolites and environmental quinones. Increased oxidative stress susceptibility.' };
-      if (g === 'TT') return { tag: 'No Activity (*2/*2)', tagClass: 'tag-risk', detail: 'TT: NQO1 protein is unstable and rapidly degraded. No functional enzyme. Higher risk of benzene toxicity (bone marrow), reduced CoQ10 activation, and increased susceptibility to therapy-related leukemia. Avoid benzene exposure (solvents, gasoline fumes, cigarette smoke).' };
+      if (g === 'GG') return { tag: 'Normal NQO1', tagClass: 'tag-normal', detail: 'GG: full NQO1 (NAD(P)H:quinone oxidoreductase) activity. Detoxifies quinones, activates CoQ10, protects against oxidative stress. Also activates some cancer prodrugs.' };
+      if (g === 'GA' || g === 'AG') return { tag: 'Reduced Activity', tagClass: 'tag-carrier', detail: 'GA: ~50% NQO1 activity. Reduced ability to detoxify benzene metabolites and environmental quinones. Increased oxidative stress susceptibility.' };
+      if (g === 'AA') return { tag: 'No Activity (*2/*2)', tagClass: 'tag-risk', detail: 'AA: NQO1 protein is unstable and rapidly degraded. No functional enzyme. Higher risk of benzene toxicity (bone marrow), reduced CoQ10 activation, and increased susceptibility to therapy-related leukemia. Avoid benzene exposure (solvents, gasoline fumes, cigarette smoke).' };
       return null;
     }
   },
   {
     id: 'rs1050450', gene: 'GPX1', title: 'GPX1 — Glutathione Peroxidase', category: 'detox', color: 'green',
     interpret: g => {
-      if (g === 'CC') return { tag: 'Normal GPX1', tagClass: 'tag-normal', detail: 'CC (Pro198): normal glutathione peroxidase 1 activity. Efficiently converts hydrogen peroxide to water using glutathione as substrate. Key selenium-dependent antioxidant enzyme.' };
-      if (g === 'CT' || g === 'TC') return { tag: 'Reduced (Pro/Leu)', tagClass: 'tag-carrier', detail: 'CT: reduced GPX1 activity. Lower hydrogen peroxide detoxification. Adequate selenium intake (Brazil nuts, seafood) is especially important for supporting remaining enzyme function.' };
-      if (g === 'TT') return { tag: 'Lowest Activity', tagClass: 'tag-risk', detail: 'TT (Leu198): lowest GPX1 activity. Impaired hydrogen peroxide clearance. Higher oxidative stress at baseline. Selenium supplementation (200 mcg/day), NAC, and vitamin C help compensate.' };
-      return null;
-    }
-  },
-  {
-    id: 'rs1056806', gene: 'CAT', title: 'Catalase', category: 'detox', color: 'green',
-    interpret: g => {
-      if (g === 'CC') return { tag: 'Normal Catalase', tagClass: 'tag-normal', detail: 'CC: normal catalase activity. Converts hydrogen peroxide to water and oxygen. Works alongside GPX1 as a primary antioxidant defense.' };
-      if (g === 'CT' || g === 'TC') return { tag: 'Mildly Reduced', tagClass: 'tag-carrier', detail: 'CT: modestly reduced catalase activity. Antioxidant-rich diet helps compensate.' };
-      if (g === 'TT') return { tag: 'Reduced Catalase', tagClass: 'tag-risk', detail: 'TT: reduced catalase activity. Combined with low GPX1, this means impaired hydrogen peroxide clearance from both major pathways. Antioxidant support is important.' };
+      if (g === 'GG') return { tag: 'Normal GPX1', tagClass: 'tag-normal', detail: 'GG (Pro198): normal glutathione peroxidase 1 activity. Efficiently converts hydrogen peroxide to water using glutathione as substrate. Key selenium-dependent antioxidant enzyme.' };
+      if (g === 'GA' || g === 'AG') return { tag: 'Reduced (Pro/Leu)', tagClass: 'tag-carrier', detail: 'GA: reduced GPX1 activity. Lower hydrogen peroxide detoxification. Adequate selenium intake (Brazil nuts, seafood) is especially important for supporting remaining enzyme function.' };
+      if (g === 'AA') return { tag: 'Lowest Activity', tagClass: 'tag-risk', detail: 'AA (Leu198): lowest GPX1 activity. Impaired hydrogen peroxide clearance. Higher oxidative stress at baseline. Selenium from food (seafood, eggs, a Brazil nut) is enough for most people.' };
       return null;
     }
   },
@@ -2281,6 +2137,7 @@ const SNP_DB = [
     interpret: (g, all) => {
       const v1 = all['rs7501331'] || '';
       const v2 = all['rs12934922'] || '';
+      if (!v1 || !v2) return null;
       let poor = 0;
       if (v1 === 'CT' || v1 === 'TC') poor += 1;
       if (v1 === 'TT') poor += 2;
@@ -2288,15 +2145,15 @@ const SNP_DB = [
       if (v2 === 'TT') poor += 2;
       if (poor === 0) return { tag: 'Good Converter', tagClass: 'tag-normal', detail: `BCMO1 normal (${v1}/${v2}). You efficiently convert beta-carotene (carrots, sweet potatoes) into retinol (active vitamin A). Plant sources of vitamin A are sufficient for you.`, genotype: `${v1} / ${v2}` };
       if (poor <= 2) return { tag: 'Reduced Conversion (~30-50%)', tagClass: 'tag-carrier', detail: `BCMO1 variants reduce beta-carotene to retinol conversion by 30-50% (${v1}/${v2}). You may not get enough vitamin A from plant sources alone. Consider preformed retinol from eggs, liver, dairy, or retinol supplements.`, genotype: `${v1} / ${v2}` };
-      return { tag: 'Poor Converter (~70% reduced)', tagClass: 'tag-risk', detail: `BCMO1 compound variant (${v1}/${v2}). Beta-carotene conversion reduced by up to 70%. Relying on carrots and sweet potatoes for vitamin A is insufficient for you. Preformed retinol (animal sources or supplements) is necessary. ~45% of the population has at least one variant.`, genotype: `${v1} / ${v2}` };
+      return { tag: 'Poor Converter (~70% reduced)', tagClass: 'tag-risk', detail: `BCMO1 compound variant (${v1}/${v2}). Beta-carotene conversion reduced by up to 70%. Relying on carrots and sweet potatoes for vitamin A is insufficient for you. Include eggs, dairy or fish. ~45% of the population has at least one variant.`, genotype: `${v1} / ${v2}` };
     }
   },
   {
     id: 'rs2228570', gene: 'VDR (FokI)', title: 'Vitamin D Receptor', category: 'nutrition', color: 'yellow',
     interpret: g => {
-      if (g === 'CC' || g === 'AA') return { tag: 'More Active VDR', tagClass: 'tag-normal', detail: 'FF genotype: shorter, more active vitamin D receptor protein. Better response to vitamin D. Standard supplementation doses should be effective.' };
-      if (g === 'CT' || g === 'TC' || g === 'AG' || g === 'GA') return { tag: 'Intermediate', tagClass: 'tag-info', detail: 'Ff: intermediate VDR activity. May need somewhat higher vitamin D to achieve optimal 25(OH)D levels.' };
-      if (g === 'TT' || g === 'GG') return { tag: 'Less Active VDR', tagClass: 'tag-carrier', detail: 'ff: longer, less active VDR protein. Reduced vitamin D signaling even at normal blood levels. You may need higher supplemental doses (3000-5000 IU/day) and should aim for 25(OH)D levels on the higher end of the range (50-60 ng/mL).' };
+      if (g === 'GG') return { tag: 'FF — Shorter VDR', tagClass: 'tag-info', detail: 'GG (FokI FF): makes the shorter vitamin D receptor, slightly more active in lab studies. Effects on health are small and inconsistent.' };
+      if (g === 'AG') return { tag: 'Ff — Mixed', tagClass: 'tag-info', detail: 'AG (FokI Ff): one copy of each receptor length.' };
+      if (g === 'AA') return { tag: 'ff — Longer VDR', tagClass: 'tag-info', detail: 'AA (FokI ff): makes the longer vitamin D receptor, slightly less active in lab studies. A blood test, not this marker, should guide vitamin D dosing.' };
       return null;
     }
   },
@@ -2323,35 +2180,27 @@ const SNP_DB = [
     interpret: g => {
       if (g === 'CC' || g === 'GG') return { tag: 'Normal C Transport', tagClass: 'tag-normal', detail: 'Reference: normal sodium-dependent vitamin C transporter. Efficient absorption and tissue distribution of ascorbate.' };
       if (g === 'CT' || g === 'TC' || g === 'GA' || g === 'AG') return { tag: 'Reduced Transport', tagClass: 'tag-carrier', detail: 'Heterozygous: reduced vitamin C transport efficiency. Blood levels of vitamin C run lower for the same dietary intake. Higher dietary intake or supplementation recommended to maintain optimal levels.' };
+      if (g === 'TT') return { tag: 'Most Reduced Transport', tagClass: 'tag-carrier', detail: 'TT: two copies (rare). Vitamin C blood levels tend to run lower for the same intake. Eat vitamin C rich foods regularly.' };
       return null;
     }
   },
   {
     id: 'rs602662', gene: 'FUT2', title: 'FUT2 — B12 & Gut Microbiome', category: 'nutrition', color: 'blue',
     interpret: g => {
-      if (g === 'GG') return { tag: 'Non-Secretor', tagClass: 'tag-notable', detail: 'GG: non-secretor (same as rs601338). Does not secrete ABO blood group antigens into saliva and mucosal surfaces. Lower bifidobacteria, reduced B12 absorption from food, resistant to norovirus. Distinct gut microbiome composition favoring different bacterial species.' };
-      if (g === 'AG' || g === 'GA') return { tag: 'Secretor (Carrier)', tagClass: 'tag-info', detail: 'AG: secretor (one functional allele sufficient). Normal mucosal ABO antigen secretion, standard B12 absorption, susceptible to norovirus.' };
-      if (g === 'AA') return { tag: 'Secretor', tagClass: 'tag-info', detail: 'AA: secretor. Full FUT2 function. Normal gut microbiome composition and nutrient absorption.' };
+      if (g === 'AA') return { tag: 'Likely Non-Secretor', tagClass: 'tag-notable', detail: 'AA: non-secretor (usually inherited together with rs601338). Does not secrete ABO blood group antigens into saliva and mucosal surfaces. Tied to higher, not lower, B12 blood levels in large studies, and to norovirus resistance. Distinct gut microbiome composition favoring different bacterial species.' };
+      if (g === 'GA' || g === 'AG') return { tag: 'Secretor (Carrier)', tagClass: 'tag-info', detail: 'GA: secretor (one functional allele sufficient). Normal mucosal ABO antigen secretion, standard B12 absorption, susceptible to norovirus.' };
+      if (g === 'GG') return { tag: 'Secretor', tagClass: 'tag-info', detail: 'GG: secretor. Full FUT2 function. Normal gut microbiome composition and nutrient absorption.' };
       return null;
     }
   },
 
   // ---- HORMONES ----
   {
-    id: 'rs6152', gene: 'AR', title: 'Androgen Receptor (CAG repeat proxy)', category: 'hormones', color: 'blue',
+    id: 'rs6152', gene: 'AR', title: 'Androgen Receptor — Hair Loss', category: 'hormones', color: 'blue',
     interpret: g => {
-      if (g === 'GG') return { tag: 'Normal AR Sensitivity', tagClass: 'tag-info', detail: 'GG: normal androgen receptor function. Standard testosterone signaling. (Full CAG repeat length requires sequencing; this SNP is a proxy.)' };
-      if (g === 'AG' || g === 'GA') return { tag: 'Variant', tagClass: 'tag-info', detail: 'AG: androgen receptor variant. May have slightly altered testosterone sensitivity. Clinical significance depends on full CAG repeat context.' };
-      if (g === 'AA') return { tag: 'Altered Sensitivity', tagClass: 'tag-info', detail: 'AA: androgen receptor variant. Potentially altered testosterone sensitivity. Shorter CAG repeats = more sensitive AR = more effect per unit of testosterone, including hair loss and prostate risk.' };
-      return null;
-    }
-  },
-  {
-    id: 'rs2234693', gene: 'ESR1', title: 'Estrogen Receptor Alpha', category: 'hormones', color: 'pink',
-    interpret: g => {
-      if (g === 'TT') return { tag: 'Normal ER-alpha', tagClass: 'tag-normal', detail: 'TT: reference ESR1. Normal estrogen receptor alpha expression and signaling. Standard bone density maintenance, cardiovascular protection from estrogen, and breast tissue regulation.' };
-      if (g === 'CT' || g === 'TC') return { tag: 'Intermediate', tagClass: 'tag-info', detail: 'CT: intermediate ESR1 variant. Modestly altered estrogen sensitivity. Some studies link this to bone mineral density variation and cardiovascular response to HRT.' };
-      if (g === 'CC') return { tag: 'Variant', tagClass: 'tag-carrier', detail: 'CC: ESR1 variant associated with lower bone mineral density, altered response to hormone replacement therapy, and modified breast cancer risk in some populations. Calcium, vitamin D, and weight-bearing exercise are especially important for bone health.' };
+      if (g === 'GG') return { tag: 'Common Version (Higher Baldness Odds)', tagClass: 'tag-info', detail: 'GG: the common version, seen in most men with pattern baldness and also in many men without it. In men, who have one X chromosome, this is a single G.' };
+      if (g === 'AG') return { tag: 'One Copy of Each', tagClass: 'tag-info', detail: 'AG: one copy of each version (only possible with two X chromosomes).' };
+      if (g === 'AA') return { tag: 'Less Common Version (Lower Baldness Odds)', tagClass: 'tag-info', detail: 'AA: the less common version, tied to lower odds of male pattern baldness. In men this is a single A.' };
       return null;
     }
   },
@@ -2367,9 +2216,9 @@ const SNP_DB = [
   {
     id: 'rs523349', gene: 'SRD5A2', title: '5-Alpha Reductase — DHT', category: 'hormones', color: 'blue',
     interpret: g => {
-      if (g === 'GG') return { tag: 'Normal DHT Conversion', tagClass: 'tag-info', detail: 'GG: normal 5-alpha reductase type 2 activity. Standard conversion of testosterone to DHT (dihydrotestosterone). DHT drives male pattern baldness, prostate growth, and body hair.' };
-      if (g === 'GC' || g === 'CG') return { tag: 'Reduced DHT', tagClass: 'tag-info', detail: 'GC: reduced 5-alpha reductase activity. Lower DHT production. May have lower risk of male pattern baldness and BPH (benign prostatic hyperplasia). This is what finasteride (Propecia) mimics pharmacologically.' };
-      if (g === 'CC') return { tag: 'Lowest DHT Conversion', tagClass: 'tag-normal', detail: 'CC: most reduced 5-alpha reductase. Lowest DHT levels. Genetically favorable for hair retention and prostate health. Less body/facial hair growth.' };
+      if (g === 'CC') return { tag: 'Normal DHT Conversion', tagClass: 'tag-info', detail: 'CC: normal 5-alpha reductase type 2 activity. Standard conversion of testosterone to DHT (dihydrotestosterone). DHT drives male pattern baldness, prostate growth, and body hair.' };
+      if (g === 'CG' || g === 'GC') return { tag: 'Reduced DHT', tagClass: 'tag-info', detail: 'CG: reduced 5-alpha reductase activity. Lower DHT production. May have lower risk of male pattern baldness and BPH (benign prostatic hyperplasia). This is what finasteride (Propecia) mimics pharmacologically.' };
+      if (g === 'GG') return { tag: 'Lowest DHT Conversion', tagClass: 'tag-normal', detail: 'GG: most reduced 5-alpha reductase. Lowest DHT levels. Genetically favorable for hair retention and prostate health. Less body/facial hair growth.' };
       return null;
     }
   },
@@ -2385,19 +2234,11 @@ const SNP_DB = [
     }
   },
   {
-    id: 'rs16897117', gene: 'CHEK2', title: 'CHEK2 — DNA Damage Response', category: 'cancer', color: 'red',
+    id: 'rs1800734', gene: 'MLH1', title: 'MLH1 — Common Promoter Variant', category: 'cancer', color: 'red',
     interpret: g => {
-      if (g === 'AA' || g === 'GG') return { tag: 'Normal CHEK2', tagClass: 'tag-normal', detail: 'Reference: normal CHEK2 checkpoint kinase. Properly halts cell division when DNA damage is detected, allowing repair before replication.' };
-      if (g === 'AG' || g === 'GA') return { tag: 'CHEK2 Carrier', tagClass: 'tag-carrier', detail: 'Heterozygous: one CHEK2 variant. Moderately increased risk for breast cancer (~2x), colon cancer, prostate cancer, and thyroid cancer. Not as high-risk as BRCA, but warrants enhanced screening discussions with your doctor.' };
-      return null;
-    }
-  },
-  {
-    id: 'rs1800734', gene: 'MLH1', title: 'MLH1 — Lynch Syndrome Proxy', category: 'cancer', color: 'red',
-    interpret: g => {
-      if (g === 'GG') return { tag: 'Normal', tagClass: 'tag-normal', detail: 'GG: normal MLH1 promoter. MLH1 is a key mismatch repair gene. When functional, it corrects DNA replication errors. (This is a promoter variant, not a pathogenic Lynch mutation; clinical sequencing needed for Lynch diagnosis.)' };
-      if (g === 'AG' || g === 'GA') return { tag: 'Promoter Variant', tagClass: 'tag-carrier', detail: 'AG: MLH1 promoter variant. Associated with increased risk of colorectal cancer through reduced MLH1 expression and microsatellite instability. Not a Lynch syndrome diagnosis (requires full sequencing), but warrants earlier/more frequent colonoscopy screening.' };
-      if (g === 'AA') return { tag: 'Reduced MLH1 Expression', tagClass: 'tag-risk', detail: 'AA: homozygous promoter variant. Most reduced MLH1 expression. Higher colorectal and endometrial cancer risk. Discuss colonoscopy screening schedule with your doctor (earlier start, shorter intervals).' };
+      if (g === 'GG') return { tag: 'Common Version', tagClass: 'tag-info', detail: 'GG: the common version. This says NOTHING about Lynch syndrome, which is caused by rare MLH1 variants this card does not check. If colon or endometrial cancer runs in your family, ask about clinical genetic testing.' };
+      if (g === 'AG' || g === 'GA') return { tag: 'Promoter Variant', tagClass: 'tag-carrier', detail: 'AG: MLH1 promoter variant. Associated with increased risk of colorectal cancer through reduced MLH1 expression and microsatellite instability. Not a Lynch syndrome diagnosis (requires full sequencing); standard screening applies unless you have a family history.' };
+      if (g === 'AA') return { tag: 'Reduced MLH1 Expression', tagClass: 'tag-carrier', detail: 'AA: homozygous promoter variant. Most reduced MLH1 expression. Higher colorectal and endometrial cancer risk. The added risk is small. Standard screening applies unless you have a family history.' };
       return null;
     }
   },
@@ -2435,28 +2276,34 @@ const SNP_DB = [
   {
     id: 'rs2228001', gene: 'XPC', title: 'XPC \u2014 DNA Repair / Skin Cancer', category: 'cancer', color: 'yellow',
     interpret: g => {
-      if (g === 'AA') return { tag: 'Normal DNA Repair', tagClass: 'tag-normal', detail: 'AA: normal XPC (xeroderma pigmentosum complementation group C). Efficient nucleotide excision repair of UV-induced DNA damage and bulky adducts.' };
-      if (g === 'AC' || g === 'CA') return { tag: 'Mildly Reduced Repair', tagClass: 'tag-carrier', detail: 'AC: one variant allele. Slightly reduced NER efficiency. Modestly increased skin cancer risk with UV exposure. Sun protection is more important for you.' };
-      if (g === 'CC') return { tag: 'Reduced DNA Repair', tagClass: 'tag-risk', detail: 'CC: reduced XPC function. Impaired repair of UV-induced DNA damage. Higher risk of basal cell carcinoma, squamous cell carcinoma, and melanoma. Sunscreen, sun avoidance, and regular skin checks are especially important.' };
+      if (g === 'TT') return { tag: 'Normal DNA Repair', tagClass: 'tag-normal', detail: 'TT: normal XPC (xeroderma pigmentosum complementation group C). Efficient nucleotide excision repair of UV-induced DNA damage and bulky adducts.' };
+      if (g === 'TG' || g === 'GT') return { tag: 'Mildly Reduced Repair', tagClass: 'tag-carrier', detail: 'TG: one variant allele. Slightly reduced NER efficiency. Modestly increased skin cancer risk with UV exposure. Sun protection is more important for you.' };
+      if (g === 'GG') return { tag: 'Reduced DNA Repair', tagClass: 'tag-risk', detail: 'GG: reduced XPC function. Impaired repair of UV-induced DNA damage. Higher risk of basal cell carcinoma, squamous cell carcinoma, and melanoma. Sunscreen, sun avoidance, and regular skin checks are especially important.' };
       return null;
     }
   },
   {
     id: 'rs4646903', gene: 'CYP1A1', title: 'CYP1A1 \u2014 Xenobiotic Metabolism', category: 'detox', color: 'yellow',
     interpret: g => {
-      if (g === 'TT') return { tag: 'Normal CYP1A1', tagClass: 'tag-normal', detail: 'TT: reference CYP1A1 activity. Standard Phase I metabolism of polycyclic aromatic hydrocarbons (PAHs from grilled/smoked food, cigarette smoke, air pollution).' };
-      if (g === 'TC' || g === 'CT') return { tag: 'Higher Inducibility', tagClass: 'tag-carrier', detail: 'TC: one variant allele. CYP1A1 more easily induced by PAH exposure. Generates more reactive intermediates from smoke/pollution, increasing DNA damage risk. Cruciferous vegetables and adequate glutathione help neutralize these intermediates.' };
-      if (g === 'CC') return { tag: 'Highest Inducibility', tagClass: 'tag-risk', detail: 'CC: most inducible CYP1A1. Generates the most reactive metabolites from environmental carcinogens. Smokers with this genotype have significantly higher lung cancer risk. Avoid grilled/charred meats and cigarette smoke. Broccoli sprouts (sulforaphane) upregulate Phase II detox to compensate.' };
+      if (g === 'AA') return { tag: 'Normal CYP1A1', tagClass: 'tag-normal', detail: 'AA: reference CYP1A1 activity. Standard Phase I metabolism of polycyclic aromatic hydrocarbons (PAHs from grilled/smoked food, cigarette smoke, air pollution).' };
+      if (g === 'AG' || g === 'GA') return { tag: 'Higher Inducibility', tagClass: 'tag-carrier', detail: 'AG: one variant allele. CYP1A1 more easily induced by PAH exposure. Generates more reactive intermediates from smoke/pollution, increasing DNA damage risk. Cruciferous vegetables and adequate glutathione help neutralize these intermediates.' };
+      if (g === 'GG') return { tag: 'Highest Inducibility', tagClass: 'tag-risk', detail: 'GG: most inducible CYP1A1. Generates the most reactive metabolites from environmental carcinogens. Smokers with this genotype have significantly higher lung cancer risk. Avoid grilled/charred meats and cigarette smoke. Broccoli sprouts (sulforaphane) upregulate Phase II detox to compensate.' };
       return null;
     }
   },
   {
-    id: 'rs1799945', gene: 'HFE (H63D)', title: 'HFE H63D \u2014 Iron Metabolism', category: 'health', color: 'yellow',
-    interpret: g => {
-      if (g === 'CC') return { tag: 'Normal', tagClass: 'tag-normal', detail: 'CC: no H63D variant. Normal HFE-mediated iron regulation.' };
-      if (g === 'CG' || g === 'GC') return { tag: 'H63D Carrier', tagClass: 'tag-carrier', detail: 'CG: one H63D allele. Mildly increased iron absorption. Usually clinically silent alone, but compound heterozygosity (H63D + C282Y) can cause mild hemochromatosis. Check ferritin if combined with C282Y at rs1800562.' };
-      if (g === 'GG') return { tag: 'H63D Homozygous', tagClass: 'tag-carrier', detail: 'GG: homozygous H63D. Moderately increased iron absorption. Most H63D homozygotes do NOT develop clinical hemochromatosis, but ferritin should be monitored. Avoid iron supplements unless deficient.' };
-      return null;
+    id: 'rs1799945', gene: 'HFE', title: 'HFE \u2014 Iron Overload', category: 'health', color: 'yellow',
+    multi: ['rs1799945', 'rs1800562'],
+    interpret: (g, all) => {
+      const h63d = all['rs1799945'], c282y = all['rs1800562'];
+      if (!['CC', 'CG', 'GG'].includes(h63d) || !['GG', 'AG', 'AA'].includes(c282y)) return null;
+      const genotype = `${h63d} / ${c282y}`;
+      if (c282y === 'AA') return { tag: 'C282Y Homozygous', tagClass: 'tag-risk', genotype, detail: 'Two C282Y copies, the main cause of hereditary hemochromatosis. Not everyone develops iron overload, but ferritin and transferrin saturation should be checked. Do not take iron unless a doctor says so.' };
+      if (c282y === 'AG' && h63d === 'CG') return { tag: 'C282Y + H63D', tagClass: 'tag-carrier', genotype, detail: 'One C282Y and one H63D copy. A small share of people with this develop mild iron overload. A ferritin and transferrin saturation test is reasonable.' };
+      if (c282y === 'AG') return { tag: 'C282Y Carrier', tagClass: 'tag-carrier', genotype, detail: 'One C282Y copy. Carriers rarely develop iron overload, but children can inherit it.' };
+      if (h63d === 'GG') return { tag: 'H63D Homozygous', tagClass: 'tag-carrier', genotype, detail: 'Two H63D copies. Most people never develop iron overload.' };
+      if (h63d === 'CG') return { tag: 'H63D Carrier', tagClass: 'tag-info', genotype, detail: 'One H63D copy. Very common and usually has no effect alone.' };
+      return { tag: 'No Common HFE Variant', tagClass: 'tag-normal', genotype, detail: 'Neither C282Y nor H63D was found.' };
     }
   },
 
@@ -2471,20 +2318,11 @@ const SNP_DB = [
     }
   },
   {
-    id: 'rs3758391', gene: 'SIRT1', title: 'SIRT1 — Sirtuin 1', category: 'longevity', color: 'cyan',
-    interpret: g => {
-      if (g === 'TT') return { tag: 'Normal SIRT1', tagClass: 'tag-info', detail: 'TT: reference SIRT1. Normal sirtuin 1 expression. SIRT1 is the "caloric restriction mimetic" gene; it deacetylates proteins involved in metabolism, inflammation, and aging.' };
-      if (g === 'CT' || g === 'TC') return { tag: 'Enhanced SIRT1', tagClass: 'tag-normal', detail: 'CT: one variant allele associated with higher SIRT1 expression. Better metabolic flexibility, lower inflammation, improved insulin sensitivity. Responds well to fasting and exercise. Resveratrol activates SIRT1 but evidence is mixed at supplement doses.' };
-      if (g === 'CC') return { tag: 'Highest SIRT1 Expression', tagClass: 'tag-normal', detail: 'CC: highest SIRT1 expression. Associated with longevity, better glucose metabolism, and reduced cardiovascular disease. Your cells may naturally mimic some benefits of caloric restriction.' };
-      return null;
-    }
-  },
-  {
     id: 'rs2542052', gene: 'APOC3', title: 'APOC3 — Triglycerides/Longevity', category: 'longevity', color: 'green',
     interpret: g => {
-      if (g === 'CC') return { tag: 'Normal APOC3', tagClass: 'tag-info', detail: 'CC: reference. Normal apolipoprotein C-III levels. APOC3 inhibits lipoprotein lipase and increases triglycerides.' };
-      if (g === 'CA' || g === 'AC') return { tag: 'Lower Triglycerides', tagClass: 'tag-normal', detail: 'CA: one protective allele. Reduced APOC3, lower triglycerides. Associated with cardiovascular protection and enriched in centenarian populations (particularly Ashkenazi Jewish longevity studies).' };
-      if (g === 'AA') return { tag: 'Lowest Triglycerides', tagClass: 'tag-normal', detail: 'AA: most reduced APOC3. Lowest triglycerides from this locus. Strong cardiovascular protection. This loss-of-function variant is the basis for volanesorsen (APOC3 antisense drug) used to treat severe hypertriglyceridemia.' };
+      if (g === 'AA') return { tag: 'Normal APOC3', tagClass: 'tag-info', detail: 'AA: reference. Normal apolipoprotein C-III levels. APOC3 inhibits lipoprotein lipase and increases triglycerides.' };
+      if (g === 'AC') return { tag: 'Intermediate', tagClass: 'tag-info', detail: 'AC: one copy of the version tied to lower APOC3 levels. The effect is small.' };
+      if (g === 'CC') return { tag: 'Lower APOC3', tagClass: 'tag-info', detail: 'CC: tied to lower APOC3 levels in one study of long-lived Ashkenazi families. This is a common version, and the longevity link was not confirmed in later work.' };
       return null;
     }
   },
@@ -2494,17 +2332,8 @@ const SNP_DB = [
     id: 'rs965513', gene: 'FOXE1/9q22', title: 'FOXE1 \u2014 Thyroid Cancer Risk', category: 'health', color: 'yellow',
     interpret: g => {
       if (g === 'GG') return { tag: 'Lower Risk', tagClass: 'tag-normal', detail: 'GG: reference at 9q22. Lower thyroid cancer risk. FOXE1 is a thyroid-specific transcription factor essential for thyroid gland development.' };
-      if (g === 'GA' || g === 'AG') return { tag: 'One Risk Allele', tagClass: 'tag-carrier', detail: 'GA: ~1.7x increased papillary thyroid cancer risk. The strongest common genetic variant for thyroid cancer. Also associated with hypothyroidism susceptibility.' };
-      if (g === 'AA') return { tag: 'Two Risk Alleles', tagClass: 'tag-risk', detail: 'AA: ~2.7x increased thyroid cancer risk. Regular thyroid palpation and ultrasound screening may be warranted, especially with family history or radiation exposure history.' };
-      return null;
-    }
-  },
-  {
-    id: 'rs1991517', gene: 'TSHR', title: 'TSH Receptor', category: 'health', color: 'green',
-    interpret: g => {
-      if (g === 'GG') return { tag: 'Normal TSH-R', tagClass: 'tag-normal', detail: 'GG: normal TSH receptor. Standard thyroid hormone regulation and responsiveness to TSH.' };
-      if (g === 'GT' || g === 'TG') return { tag: 'Variant', tagClass: 'tag-info', detail: 'GT: one TSHR variant. May have slightly altered TSH sensitivity. Associated with Graves disease susceptibility in some populations.' };
-      if (g === 'TT') return { tag: 'Altered TSH Response', tagClass: 'tag-carrier', detail: 'TT: altered TSH receptor. Higher Graves disease risk. TSH levels may run slightly differently. Thyroid antibody testing (anti-TPO, TRAb) recommended if symptoms appear.' };
+      if (g === 'GA' || g === 'AG') return { tag: 'One Risk Allele', tagClass: 'tag-carrier', detail: 'GA: ~1.7x increased papillary thyroid cancer risk. The strongest common genetic variant for thyroid cancer. Absolute risk stays low.' };
+      if (g === 'AA') return { tag: 'Two Risk Alleles', tagClass: 'tag-risk', detail: 'AA: ~2.7x increased thyroid cancer risk. Absolute risk stays low, and the USPSTF recommends against thyroid cancer screening in people without symptoms. See a doctor about any neck lump.' };
       return null;
     }
   },
@@ -2519,38 +2348,19 @@ const SNP_DB = [
       return null;
     }
   },
-  {
-    id: 'rs57875989', gene: 'DEC2/BHLHE41', title: 'DEC2 \u2014 Short Sleeper', category: 'sleep', color: 'cyan',
-    interpret: g => {
-      if (g === 'CC' || g === 'GG') return { tag: 'Normal Sleep Need', tagClass: 'tag-info', detail: 'Reference: normal DEC2 (BHLHE41). Standard sleep requirement of 7-9 hours for full recovery. DEC2 regulates circadian transcription.' };
-      if (g === 'CG' || g === 'GC') return { tag: 'Possible Short Sleeper', tagClass: 'tag-notable', detail: 'Heterozygous: may carry a natural short-sleep variant. The famous P384R mutation in DEC2 allows some individuals to function fully on 4-6 hours of sleep. This is extremely rare (~1% of self-reported short sleepers actually carry it). If you consistently feel refreshed on <6 hours, this may explain it.' };
-      return null;
-    }
-  },
-  {
-    id: 'rs4753426', gene: 'MTNR1A', title: 'Melatonin 1A Receptor', category: 'sleep', color: 'green',
-    interpret: g => {
-      if (g === 'CC') return { tag: 'Normal Melatonin Response', tagClass: 'tag-normal', detail: 'CC: normal melatonin 1A receptor. Standard melatonin signaling for circadian entrainment and sleep onset.' };
-      if (g === 'CT' || g === 'TC') return { tag: 'Altered Response', tagClass: 'tag-carrier', detail: 'CT: one variant allele. Slightly altered melatonin 1A receptor sensitivity. May have less robust circadian entrainment. Consistent sleep/wake timing and light exposure are more important for you.' };
-      if (g === 'TT') return { tag: 'Reduced Melatonin Sensitivity', tagClass: 'tag-carrier', detail: 'TT: reduced MTNR1A sensitivity. Weaker circadian entrainment from melatonin. Regular light/dark exposure (bright morning light, dim evenings) is especially important for maintaining rhythm. Melatonin supplements may need slightly higher doses to be effective.' };
-      return null;
-    }
-  },
 
   // ---- COGNITION ----
   {
     id: 'rs363050', gene: 'SNAP25', title: 'SNAP25 \u2014 Synaptic Transmission', category: 'neuro', color: 'blue',
     interpret: g => {
-      if (g === 'AA' || g === 'GG') return { tag: 'Normal', tagClass: 'tag-info', detail: 'Reference: normal SNAP25 (synaptosomal-associated protein 25). Essential for synaptic vesicle fusion and neurotransmitter release. SNAP25 variants are associated with IQ, cognitive performance, and ADHD.' };
-      if (g === 'AG' || g === 'GA') return { tag: 'Variant', tagClass: 'tag-info', detail: 'AG: one SNAP25 variant. Associated with modest differences in cognitive performance and working memory. Also linked to ADHD susceptibility in some GWAS studies.' };
+      if (g === 'AA' || g === 'AG' || g === 'GG') return { tag: 'Research Marker Only', tagClass: 'tag-info', detail: 'SNAP25 helps nerve cells release neurotransmitters. Small studies tied this marker to test scores, but larger studies have not backed that up. No version is better or worse.' };
       return null;
     }
   },
   {
     id: 'rs6994992', gene: 'NRG1', title: 'Neuregulin 1', category: 'neuro', color: 'green',
     interpret: g => {
-      if (g === 'CC' || g === 'TT') return { tag: 'Normal', tagClass: 'tag-normal', detail: 'Reference: normal neuregulin 1. NRG1 is critical for myelination, synaptic plasticity, and neural development.' };
-      if (g === 'CT' || g === 'TC') return { tag: 'Variant', tagClass: 'tag-carrier', detail: 'CT: one NRG1 variant. Associated with altered white matter integrity and modest cognitive effects. Originally identified as a schizophrenia susceptibility gene, though individual effect size is small.' };
+      if (g === 'CC' || g === 'CT' || g === 'TT') return { tag: 'Research Marker Only', tagClass: 'tag-info', detail: 'NRG1 is involved in brain development. Early studies tied the T version to brain structure and schizophrenia risk, but results have not held up well. No action is suggested by any result.' };
       return null;
     }
   },
@@ -2613,6 +2423,8 @@ function detectFormat(lines) {
   if (commentBlock.includes('##fileformat=vcf') || firstLower.startsWith('#chrom')) return 'VCF';
   for (const c of comments) { if (c.toLowerCase().includes('##fileformat=vcf')) return 'VCF'; }
 
+  if (commentBlock.includes('ancestrydna')) return 'AncestryDNA';
+
   // 23andMe: comment lines mention "23andMe" or tab-separated with rsid chr pos genotype
   if (commentBlock.includes('23andme')) return '23andMe';
 
@@ -2626,7 +2438,10 @@ function detectFormat(lines) {
     return 'FTDNA'; // generic CSV with header
   }
 
-  // AncestryDNA: CSV, first data field starts with rs, 5+ comma-separated columns, no header keyword
+  // AncestryDNA: tab-separated, "rsid chromosome position allele1 allele2"
+  if (commentBlock.includes('ancestrydna') || /^rsid\tchromosome\tposition\tallele1\tallele2/.test(firstLower)) return 'AncestryDNA';
+
+  // Older AncestryDNA: CSV, first data field starts with rs, 5+ comma-separated columns, no header keyword
   const cparts = firstData.split(',');
   if (cparts.length >= 5) {
     const field0 = cparts[0].trim().replace(/"/g, '');
@@ -2643,10 +2458,20 @@ function detectFormat(lines) {
   return 'Unknown';
 }
 
+// Uppercase, alphabetical order ("TC" -> "CT", "ID" -> "DI"). Returns '' for a no-call or anything unreadable.
+function normalizeGenotype(raw) {
+  const g = (raw || '').toUpperCase().replace(/[\s/|]/g, '');
+  return /^([ACGT]{1,2}|[DI]{1,2})$/.test(g) ? [...g].sort().join('') : '';
+}
+
+// Males have one X, so files list a single letter. Double it so cards can read it.
+const forInterpret = g => (g && g.length === 1 ? g + g : g);
+
 function parseGenomeFile(text) {
   const snps = {};
   const chrCounts = {};
   let totalSNPs = 0;
+  let noCalls = 0;
 
   const lines = text.split('\n');
   const format = detectFormat(lines);
@@ -2724,17 +2549,19 @@ function parseGenomeFile(text) {
       } else continue;
       if (!rsid.startsWith('rs') && !rsid.startsWith('i')) continue;
     } else if (format === 'AncestryDNA') {
-      const cparts = trimmed.split(',');
+      const cparts = trimmed.split(trimmed.includes('\t') ? '\t' : ',');
       if (cparts.length < 5) continue;
       rsid = cparts[0].trim().replace(/"/g, '');
       chr = cparts[1].trim().replace(/"/g, '');
       const a1 = cparts[3].trim().replace(/"/g, '');
       const a2 = cparts[4].trim().replace(/"/g, '');
-      if (!rsid.startsWith('rs') && !rsid.startsWith('i')) continue;
+      if (!/^(rs|i)\d/.test(rsid)) continue;
+      chr = { 23: 'X', 24: 'Y', 25: 'X', 26: 'MT' }[chr] || chr;
       genotype = a1 + a2;
     } else {
       // 23andMe, Genes for Good, or Unknown: tab-separated rsid chr pos genotype
       const parts = trimmed.split('\t');
+      if (parts.length >= 4 && !/^(rs|i)\d/.test(parts[0].trim())) continue;
       if (parts.length < 4) {
         // Last resort: try comma-separated without header
         const cparts = trimmed.split(',').map(c => c.trim().replace(/"/g, ''));
@@ -2754,17 +2581,18 @@ function parseGenomeFile(text) {
     if (chr) chr = chr.replace(/^chr/i, '');
 
     // Clean genotype
-    if (!genotype || genotype === '--' || genotype === '00' || genotype === '..') genotype = '--';
+    genotype = normalizeGenotype(genotype);
 
-    if (rsid && chr && genotype) {
-      snps[rsid] = genotype;
+    if (rsid && chr) {
+      if (genotype) snps[rsid] = genotype;
+      else noCalls++; // a no-call is missing data, never a result
       chrCounts[chr] = (chrCounts[chr] || 0) + 1;
       totalSNPs++;
     }
   }
 
   const formatLabel = format === 'FTDNA' ? 'FamilyTreeDNA' : format === 'GenesForGood' ? 'Genes for Good' : format;
-  return { snps, chrCounts, totalSNPs, format: formatLabel };
+  return { snps, chrCounts, totalSNPs, noCalls, format: formatLabel };
 }
 
 // ============================================================
@@ -2772,6 +2600,7 @@ function parseGenomeFile(text) {
 // ============================================================
 function renderGenotype(genotype) {
   if (!genotype || genotype === '--' || genotype === '??') return '<span class="genotype-display" style="font-size:1rem;color:var(--text-dim)">Not tested</span>';
+  if (genotype.length > 2) return `<div class="genotype-display" style="font-size:1rem">${genotype}</div>`; // several markers
   const alleles = genotype.split('');
   if (alleles.length === 1) {
     return `<div class="genotype-display"><span class="allele allele-${alleles[0]}">${alleles[0]}</span></div>`;
@@ -2787,10 +2616,6 @@ const ACTION_MAP = {
   'rs12913832': { m: { 'tag-info': 'This is your predicted eye color based on 6 genes. Eye color is one of the most heritable traits.' } },
   'rs1426654': { m: { 'tag-info': 'This variant is nearly fixed in European populations and is one of the strongest single predictors of skin tone.' } },
   'rs17822931': { m: { 'tag-info': 'Same gene that controls earwax type also determines body odor intensity. Wet earwax = more body odor compounds.' } },
-  'rs72921001': {
-    m: { 'tag-normal': 'Cilantro tastes like an herb to you, not soap. Enjoy it freely.', 'tag-carrier': 'You might detect a soapy taste in cilantro. Some people can train this away with repeated exposure.', 'tag-risk': 'Cilantro likely tastes like soap to you. This is genetic, not a preference.' },
-    a: { 'tag-risk': ['Substitute parsley or basil in recipes that call for cilantro', 'Dried cilantro has less of the soapy aldehyde compounds than fresh'] }
-  },
   // COMT
   'rs4680': {
     m: { 'tag-notable': g => g === 'GG' ? 'You clear stress hormones quickly. Great under pressure, but may lose focus in calm settings.' : g === 'AA' ? 'You hold onto dopamine longer. Sharp focus in calm settings, but more prone to anxiety under stress.' : 'You get the best of both worlds: decent stress resilience AND solid calm-state focus.' },
@@ -2803,8 +2628,8 @@ const ACTION_MAP = {
   },
   // MTHFR
   'rs1801133': {
-    m: { 'tag-risk': 'Your methylation engine runs at ~30% capacity. This affects DNA repair, neurotransmitter production, and detoxification. Highly actionable.', 'tag-carrier': 'Your methylation is mildly to moderately reduced depending on your second MTHFR variant. Supplementation helps.', 'tag-normal': 'Your methylation cycle works normally. Standard folate from diet is fine.' },
-    a: { 'tag-risk': ['Take methylfolate (5-MTHF) 800-1000mcg/day instead of folic acid', 'Add methylcobalamin (B12) 1000mcg sublingual', 'Riboflavin (B2) 25-50mg stabilizes your MTHFR enzyme', 'Get homocysteine tested (should be <10 \u00b5mol/L)', 'Avoid supplements with folic acid (check your multivitamin)'], 'tag-carrier': ['Consider methylfolate (400-800mcg/day) as your preferred folate form', 'Pair with methylcobalamin (B12) for synergy', 'Get homocysteine tested if not already done', 'Check your multivitamin; methylfolate is preferred over folic acid'], 'tag-normal': ['No special supplementation needed from this gene', 'Standard diet provides adequate folate'] }
+    m: { 'tag-risk': 'Your MTHFR enzyme works more slowly. The effect is mostly on homocysteine and is small when you get enough folate.', 'tag-carrier': 'Your MTHFR enzyme is mildly slower. This is very common and rarely matters on its own.', 'tag-normal': 'Your MTHFR enzyme works at its usual speed.' },
+    a: { 'tag-risk': ['Get enough folate and B12 from food or a standard supplement', 'A homocysteine blood test shows whether this affects you', 'Do not avoid folic acid because of this result, especially if you could become pregnant'], 'tag-carrier': ['Get enough folate from food or a standard supplement', 'Do not avoid folic acid because of this result'] }
   },
   // IL-6
   'rs1800795': {
@@ -2828,7 +2653,7 @@ const ACTION_MAP = {
   },
   // SLCO1B1
   'rs4149056': {
-    m: { 'tag-normal': 'Standard statin metabolism. No special concerns if prescribed statins.', 'tag-carrier': 'If you ever take statins, your body clears them slower from muscles. This means higher risk of muscle pain/damage at standard doses.', 'tag-risk': 'Severely impaired statin transport. Standard statin doses are dangerous for your muscles.' },
+    m: { 'tag-normal': 'This marker does not raise your risk of muscle problems on statins.', 'tag-carrier': 'Your liver takes up some statins more slowly, so more stays in the blood. Muscle side effects are more likely, mainly with simvastatin.', 'tag-risk': 'Your liver takes up some statins much more slowly. High-dose simvastatin is best avoided; other statins are usually fine. Do not stop a statin without asking your doctor.' },
     a: { 'tag-carrier': ['Tell your doctor about this result before starting any statin', 'Rosuvastatin or pravastatin are less affected than simvastatin', 'CoQ10 (100mg ubiquinol/day) protects against muscle damage', 'Request lower starting dose if statins are prescribed', 'Report any muscle pain, weakness, or dark urine immediately'], 'tag-risk': ['Flag this with every prescribing physician', 'Avoid simvastatin entirely', 'CoQ10 (200mg ubiquinol/day) is strongly recommended with any statin', 'Alternative statins (rosuvastatin, pravastatin) at low doses', 'Monitor CK levels if on any statin'] }
   },
   // FTO
@@ -2853,8 +2678,8 @@ const ACTION_MAP = {
   },
   // Telomere
   'rs10936599': {
-    m: { 'tag-normal': 'Your telomere length genetics are favorable. Supports cellular longevity.', 'tag-carrier': 'One copy of the shorter-telomere variant. Lifestyle factors can protect your telomeres.', 'tag-risk': 'Both copies of the shorter-telomere variant. Telomere preservation through lifestyle is especially important.' },
-    a: { 'tag-carrier': ['Regular aerobic exercise protects telomeres', 'Stress management (meditation, mindfulness) slows telomere shortening', '7-8h quality sleep', 'Astragalus root has some evidence for telomerase activation'], 'tag-risk': ['Prioritize exercise (strongest telomere-protective lifestyle factor)', 'Stress management is critical (cortisol accelerates shortening)', 'Quality sleep (7-8h consistently)', 'Consider NMN/NR for NAD+ support (supports DNA repair pathways)', 'Astragalus (cycloastragenol) for potential telomerase activation'] }
+    m: { 'tag-normal': 'Slightly longer telomeres from this marker. This has trade-offs and is not simply better.', 'tag-carrier': 'Slightly shorter telomeres from this marker. The effect is small.', 'tag-risk': 'Slightly shorter telomeres from this marker. The effect is small.' },
+    a: { 'tag-normal': null, 'tag-carrier': ['No specific action needed. Exercise and not smoking help whatever your genotype'], 'tag-risk': ['No specific action needed. Exercise and not smoking help whatever your genotype'] }
   },
   // Lactose
   'rs4988235': {
@@ -2862,6 +2687,9 @@ const ACTION_MAP = {
     a: { 'tag-carrier': ['Lactase enzyme supplement before dairy meals', 'Aged cheeses and yogurt are naturally lower in lactose', 'Lactose-free dairy products are widely available', 'Calcium and vitamin D from non-dairy sources if needed'] }
   }
 };
+
+// Categories where one clear marker must never read as an all-clear.
+const LIMITED = new Set(['pharma', 'cancer', 'health', 'cardiovascular', 'autoimmune']);
 
 function autoMeaning(snpDef, result) {
   const entry = ACTION_MAP[snpDef.id];
@@ -2873,8 +2701,8 @@ function autoMeaning(snpDef, result) {
   // Fallback based on category
   if (snpDef.category === 'identity') return 'This is an inherited trait determined by your DNA. It\'s informational and not something that needs action.';
   if (result.tagClass === 'tag-risk') return 'This variant is associated with an elevated risk or altered function. See the action items below.';
-  if (result.tagClass === 'tag-carrier') return 'You carry one copy of a notable variant. The effect is moderate and often manageable.';
-  if (result.tagClass === 'tag-normal') return 'Your genotype is the common/reference variant. No specific concerns from this gene.';
+  if (result.tagClass === 'tag-carrier') return 'This result includes a variant with a small to moderate effect. See Science below for what it means.';
+  if (result.tagClass === 'tag-normal') return LIMITED.has(snpDef.category) ? 'The variant this card checks for was not found, or is the lower-risk version. Other variants in this gene are not checked, so this does not rule anything out.' : 'No raised risk from this one marker. Other genes and lifestyle matter too.';
   return '';
 }
 
@@ -2887,7 +2715,7 @@ function autoActions(snpDef, result) {
   }
   // Fallback based on category and risk level
   if (snpDef.category === 'identity') return null; // traits don't need actions
-  if (result.tagClass === 'tag-normal') return ['No specific action needed from this variant'];
+  if (result.tagClass === 'tag-normal') return LIMITED.has(snpDef.category) ? null : ['No specific action needed from this one marker'];
   if (snpDef.category === 'pharma') return ['Share this result with your doctor or pharmacist', 'Mention it before starting any new prescription medication'];
   if (snpDef.category === 'health' || snpDef.category === 'cardiovascular' || snpDef.category === 'cancer') {
     if (result.tagClass === 'tag-risk') return ['Discuss with your healthcare provider', 'Consider relevant screening based on your doctor\'s advice', 'Lifestyle factors (diet, exercise, sleep) can modify genetic risk'];
@@ -2917,7 +2745,7 @@ function renderCard(snpDef, snps) {
     if (!hasAny) return '';
     result = snpDef.interpret(genotype, snps);
   } else {
-    result = snpDef.interpret(genotype, snps);
+    result = snpDef.interpret(forInterpret(genotype), snps);
   }
   if (!result) return '';
 
@@ -2955,22 +2783,14 @@ function renderDashboard(data) {
   document.getElementById('heroSubtitle').textContent = `${format} \u00B7 Build 37 (GRCh37) \u00B7 ${new Date().toISOString().slice(0, 10)}`;
 
   // Determine APOE
-  const r358 = snps['rs429358'] || '??';
-  const r7412 = snps['rs7412'] || '??';
-  let apoe = '?';
-  if (r358 === 'TT' && (r7412 === 'CC' || r7412 === 'TT')) apoe = '\u03B53/\u03B53';
-  else if (r358 === 'TT' && r7412 === 'CT') apoe = '\u03B52/\u03B53';
-  else if (r358 === 'CT' && r7412 === 'TT') apoe = '\u03B53/\u03B54';
-  else if (r358 === 'CC') apoe = '\u03B54/\u03B54';
+  const apoe = apoeType(snps) || '\u2014';
 
   // COMT
   const comt = snps['rs4680'] || '??';
   const comtLabel = comt === 'GG' ? 'Val/Val' : comt === 'AA' ? 'Met/Met' : comt === 'AG' || comt === 'GA' ? 'Val/Met' : '?';
 
   // Blood type
-  const r719 = snps['rs8176719'] || '??';
-  let bloodType = '?';
-  if (r719 === 'DD' || r719 === '--') bloodType = 'O';
+  const bloodType = aboType(snps) || '?';
 
   // Hero stats
   document.getElementById('heroStats').innerHTML = `
@@ -3075,44 +2895,53 @@ function renderDashboard(data) {
   renderSupplementSection(snps);
 }
 
+// 1-10 display scores. null means the marker was not read, and must never be drawn as "average".
+const pick = (g, map) => (g in map ? map[g] : null);
+function neuroScores(snps) {
+  return {
+    dopClearance: pick(snps['rs4680'], { GG: 9, AG: 5, AA: 2 }),
+    bdnfScore: pick(snps['rs6265'], { CC: 9, CT: 6, TT: 3 }),
+    oxtrScore: pick(snps['rs53576'], { GG: 9, AG: 6, AA: 3 }),
+    drd2Score: pick(snps['rs1800497'], { GG: 8, AG: 5, AA: 3 }),
+    oprmScore: pick(snps['rs1799971'], { AA: 5, AG: 6, GG: 8 }),
+    dbhScore: pick(snps['rs1611115'], { CC: 8, CT: 5, TT: 3 })
+  };
+}
+function riskScores(snps) {
+  return {
+    apoeRisk: pick(apoeType(snps), { '\u03B52/\u03B52': 2, '\u03B52/\u03B53': 2, '\u03B53/\u03B53': 3, '\u03B52/\u03B54': 5, '\u03B53/\u03B54': 6, '\u03B54/\u03B54': 9 }),
+    t2dRisk: pick(snps['rs7903146'], { CC: 1, CT: 5, TT: 8 }),
+    ftoRisk: pick(snps['rs9939609'], { TT: 1, AT: 4, AA: 8 }),
+    fvlRisk: pick(snps['rs6025'], { CC: 1, CT: 5, TT: 9 }),
+    statinRisk: pick(snps['rs4149056'], { TT: 1, CT: 5, CC: 9 }),
+    inflRisk: pick(snps['rs1800795'], { CC: 2, CG: 4, GG: 6 })
+  };
+}
+
 function renderCharts(snps) {
   // Neurotransmitter radar
-  const comt = snps['rs4680'] || '';
-  const dopClearance = comt === 'GG' ? 9 : comt === 'AA' ? 2 : 5;
-  const bdnf = snps['rs6265'] || '';
-  const bdnfScore = bdnf === 'CC' ? 9 : bdnf === 'TT' ? 3 : 6;
-  const oxtr = snps['rs53576'] || '';
-  const oxtrScore = oxtr === 'GG' ? 9 : oxtr === 'AA' ? 3 : 6;
-  const drd2 = snps['rs1800497'] || '';
-  const drd2Score = drd2 === 'GG' ? 8 : drd2 === 'AA' ? 3 : 5;
-  const oprm = snps['rs1799971'] || '';
-  const oprmScore = oprm === 'AA' ? 5 : oprm === 'GG' ? 8 : 6;
-  const dbh = snps['rs1611115'] || '';
-  const dbhScore = dbh === 'CC' ? 8 : dbh === 'TT' ? 3 : 5;
-  const serotonin = snps['rs6311'] || '';
-  const serScore = (serotonin === 'CT' || serotonin === 'TC') ? 5 : serotonin === 'CC' ? 7 : 4;
+  const { dopClearance, bdnfScore, oxtrScore, drd2Score, oprmScore, dbhScore } = neuroScores(snps);
 
   // Populate neurotransmitter legend
   const neuroLegendEl = document.getElementById('neuroLegend');
   if (neuroLegendEl) {
     neuroLegendEl.innerHTML = [
-      { name: 'Dopamine Clearance', desc: `<strong>Score: ${dopClearance}/10.</strong> How fast your prefrontal cortex clears dopamine (COMT enzyme). High = fast clearance ("Warrior"), good under acute stress, fewer ruminating thoughts, but less sustained focus. Low = slow clearance ("Worrier"), sharper working memory and detail-oriented thinking in calm settings, but more anxiety-prone under pressure. Moderate = balanced adaptability.` },
-      { name: 'Serotonin Signaling', desc: `<strong>Score: ${serScore}/10.</strong> How your serotonin 2A receptors (HTR2A) function. Serotonin regulates mood, sleep, appetite, and impulse control. Higher = more receptor expression, generally associated with better mood stability. Lower = reduced signaling, associated with higher anxiety and depression susceptibility. SSRIs work by increasing serotonin availability.` },
-      { name: 'Norepinephrine Synthesis', desc: `<strong>Score: ${dbhScore}/10.</strong> How efficiently you convert dopamine into norepinephrine via DBH (dopamine beta-hydroxylase). Higher = more norepinephrine, better sustained attention and stress vigilance. Lower = less conversion, which can mean more dopamine stays unconverted (potentially more creative/novelty-seeking but less focused under stress).` },
-      { name: 'BDNF Plasticity', desc: `<strong>Score: ${bdnfScore}/10.</strong> Brain-Derived Neurotrophic Factor supports the growth and survival of neurons. It is the brain's "fertilizer." Higher = better activity-dependent BDNF release, stronger synaptic plasticity, better learning and memory. Lower = reduced hippocampal volume and episodic memory. Exercise is the single best way to increase BDNF regardless of genotype.` },
-      { name: 'Opioid Sensitivity', desc: `<strong>Score: ${oprmScore}/10.</strong> How your mu-opioid receptor (OPRM1) binds endorphins and opioid drugs. Average (5) = normal baseline. Higher = the Asp variant, associated with altered pain thresholds, increased reward from alcohol, and different response to opioid medications. This affects both natural pain relief (runner's high, social bonding) and how you respond to painkillers.` },
-      { name: 'Oxytocin Sensitivity', desc: `<strong>Score: ${oxtrScore}/10.</strong> How responsive your oxytocin receptor (OXTR) is. Higher = more empathetic, socially attuned, better at reading emotions, stronger pair-bonding instincts. Lower = more emotionally independent, less reactive to social approval/rejection. Neither is better; they represent different social strategies. Effect sizes are modest.` },
-      { name: 'D2 Receptor Density', desc: `<strong>Score: ${drd2Score}/10.</strong> How many dopamine D2 receptors you have in the striatum (reward center). Higher = normal density, balanced reward sensitivity. Lower = fewer receptors, meaning you need more stimulation to feel rewarded, associated with novelty-seeking, risk-taking, and vulnerability to addiction. Higher density is generally protective against compulsive behaviors.` }
-    ].map(i => `<div class="neuro-legend-item"><div class="nl-name">${i.name}</div><div class="nl-desc">${i.desc}</div></div>`).join('');
+      { name: 'Dopamine Clearance', score: dopClearance, desc: `<strong>Score: ${dopClearance}/10.</strong> How fast your prefrontal cortex clears dopamine (COMT enzyme). High = fast clearance ("Warrior"), good under acute stress, fewer ruminating thoughts, but less sustained focus. Low = slow clearance ("Worrier"), sharper working memory and detail-oriented thinking in calm settings, but more anxiety-prone under pressure. Moderate = balanced adaptability.` },
+      { name: 'Norepinephrine Synthesis', score: dbhScore, desc: `<strong>Score: ${dbhScore}/10.</strong> How efficiently you convert dopamine into norepinephrine via DBH (dopamine beta-hydroxylase). Higher = more norepinephrine, better sustained attention and stress vigilance. Lower = less conversion, which can mean more dopamine stays unconverted (potentially more creative/novelty-seeking but less focused under stress).` },
+      { name: 'BDNF Plasticity', score: bdnfScore, desc: `<strong>Score: ${bdnfScore}/10.</strong> Brain-Derived Neurotrophic Factor supports the growth and survival of neurons. It is the brain's "fertilizer." Higher = better activity-dependent BDNF release, stronger synaptic plasticity, better learning and memory. Lower = reduced hippocampal volume and episodic memory. Exercise is the single best way to increase BDNF regardless of genotype.` },
+      { name: 'Opioid Sensitivity', score: oprmScore, desc: `<strong>Score: ${oprmScore}/10.</strong> How your mu-opioid receptor (OPRM1) binds endorphins and opioid drugs. Average (5) = normal baseline. Higher = the Asp variant, associated with altered pain thresholds, increased reward from alcohol, and different response to opioid medications. This affects both natural pain relief (runner's high, social bonding) and how you respond to painkillers.` },
+      { name: 'Oxytocin Sensitivity', score: oxtrScore, desc: `<strong>Score: ${oxtrScore}/10.</strong> How responsive your oxytocin receptor (OXTR) is. Higher = more empathetic, socially attuned, better at reading emotions, stronger pair-bonding instincts. Lower = more emotionally independent, less reactive to social approval/rejection. Neither is better; they represent different social strategies. Effect sizes are modest.` },
+      { name: 'D2 Receptor Density', score: drd2Score, desc: `<strong>Score: ${drd2Score}/10.</strong> How many dopamine D2 receptors you have in the striatum (reward center). Higher = normal density, balanced reward sensitivity. Lower = fewer receptors, meaning you need more stimulation to feel rewarded, associated with novelty-seeking, risk-taking, and vulnerability to addiction. Higher density is generally protective against compulsive behaviors.` }
+    ].filter(i => i.score !== null).map(i => `<div class="neuro-legend-item"><div class="nl-name">${i.name}</div><div class="nl-desc">${i.desc}</div></div>`).join('');
   }
 
   new Chart(document.getElementById('neuroRadar'), {
     type: 'radar',
     data: {
-      labels: ['Dopamine\nClearance', 'Serotonin\nSignaling', 'Norepinephrine\nSynthesis', 'BDNF\nPlasticity', 'Opioid\nSensitivity', 'Oxytocin\nSensitivity', 'D2 Receptor\nDensity'],
+      labels: ['Dopamine\nClearance', 'Norepinephrine\nSynthesis', 'BDNF\nPlasticity', 'Opioid\nSensitivity', 'Oxytocin\nSensitivity', 'D2 Receptor\nDensity'],
       datasets: [{
         label: 'Your Profile',
-        data: [dopClearance, serScore, dbhScore, bdnfScore, oprmScore, oxtrScore, drd2Score],
+        data: [dopClearance, dbhScore, bdnfScore, oprmScore, oxtrScore, drd2Score],
         backgroundColor: 'rgba(99,102,241,0.15)',
         borderColor: '#6366f1',
         borderWidth: 2,
@@ -3122,7 +2951,7 @@ function renderCharts(snps) {
         pointRadius: 4
       }, {
         label: 'Population Average',
-        data: [5, 5, 5, 7, 5, 5, 6],
+        data: [5, 5, 7, 5, 5, 6],
         backgroundColor: 'rgba(136,136,160,0.08)',
         borderColor: '#555570',
         borderWidth: 1,
@@ -3139,27 +2968,16 @@ function renderCharts(snps) {
   });
 
   // Risk chart
-  const fto = snps['rs9939609'] || '';
-  const ftoRisk = fto === 'TT' ? 1 : fto === 'AA' ? 8 : 4;
-  const tcf = snps['rs7903146'] || '';
-  const t2dRisk = tcf === 'CC' ? 1 : tcf === 'TT' ? 8 : 5;
-  const fvl = snps['rs6025'] || '';
-  const fvlRisk = fvl === 'CC' ? 1 : fvl === 'TT' ? 9 : 5;
-  const apoeR358 = snps['rs429358'] || '';
-  const apoeRisk = apoeR358 === 'CC' ? 9 : apoeR358 === 'CT' ? 6 : 3;
-  const slco = snps['rs4149056'] || '';
-  const statinRisk = slco === 'TT' ? 1 : slco === 'CC' ? 9 : 5;
-  const il6 = snps['rs1800795'] || '';
-  const inflRisk = il6 === 'GG' ? 6 : il6 === 'CC' ? 2 : 4;
-
-  const riskData = [apoeRisk, t2dRisk, ftoRisk, fvlRisk, 1, 2, statinRisk, inflRisk];
+  const { apoeRisk, t2dRisk, ftoRisk, fvlRisk, statinRisk, inflRisk } = riskScores(snps);
+  const riskRows = [["Alzheimer's\n(APOE)", apoeRisk], ['Type 2\nDiabetes', t2dRisk], ['Obesity\n(FTO)', ftoRisk], ['Clotting\n(FVL)', fvlRisk], ['Statin\nMyopathy', statinRisk], ['Inflammation', inflRisk]].filter(r => r[1] !== null);
+  const riskData = riskRows.map(r => r[1]);
   const riskColors = riskData.map(r => r <= 3 ? 'rgba(34,197,94,0.7)' : r <= 6 ? 'rgba(234,179,8,0.7)' : 'rgba(239,68,68,0.7)');
   const riskBorders = riskData.map(r => r <= 3 ? '#22c55e' : r <= 6 ? '#eab308' : '#ef4444');
 
   new Chart(document.getElementById('riskChart'), {
     type: 'bar',
     data: {
-      labels: ["Alzheimer's\n(APOE)", "Type 2\nDiabetes", "Obesity\n(FTO)", "Clotting\n(FVL)", "BRCA", "Blood\nPressure", "Statin\nMyopathy", "Inflammation"],
+      labels: riskRows.map(r => r[0]),
       datasets: [{ label: 'Risk', data: riskData, backgroundColor: riskColors, borderColor: riskBorders, borderWidth: 1, borderRadius: 6 }]
     },
     options: {
@@ -3186,17 +3004,9 @@ function renderCharts(snps) {
         signs: "Higher baseline appetite, tendency to overeat, preference for calorie-dense foods. The gene affects hunger signals, not willpower.",
         prevent: "Regular physical activity (exercise is especially effective at counteracting FTO), protein-rich meals for satiety, mindful eating, adequate sleep (poor sleep amplifies FTO's appetite effects). The good news: exercise nearly eliminates FTO's effect in active individuals." },
       { name: "Clotting (Factor V Leiden)", score: fvlRisk,
-        what: "Factor V Leiden is a mutation in clotting Factor V that makes it resistant to being turned off by Protein C. This means your blood is more likely to form inappropriate clots (deep vein thrombosis, pulmonary embolism). Heterozygous = 5-7x risk, homozygous = ~80x risk.",
+        what: "Factor V Leiden is a mutation in clotting Factor V that makes it resistant to being turned off by Protein C. This means your blood is more likely to form inappropriate clots (deep vein thrombosis, pulmonary embolism). One copy raises risk roughly 3-5x, two copies roughly 10-20x.",
         signs: "Leg swelling/pain (DVT), sudden shortness of breath (pulmonary embolism), unexplained clots, especially during immobility, surgery, pregnancy, or estrogen use.",
         prevent: "Stay active on long flights/car rides, avoid prolonged immobility, stay hydrated. Carriers should inform doctors before surgery, pregnancy, or starting hormonal contraceptives (estrogen significantly compounds the risk). Compression stockings during travel. No smoking (compounds risk further)." },
-      { name: "BRCA (Cancer)", score: 1,
-        what: "BRCA1 and BRCA2 are tumor suppressor genes involved in DNA repair. Pathogenic mutations dramatically increase lifetime risk of breast (60-80%) and ovarian (20-40%) cancer. 23andMe only tests 3 specific Ashkenazi Jewish founder mutations, so a negative result does not rule out all BRCA mutations.",
-        signs: "Family history of early-onset breast/ovarian cancer, bilateral breast cancer, male breast cancer, or multiple cancers in close relatives.",
-        prevent: "If positive: enhanced screening (MRI + mammography from age 25), risk-reducing medications, or preventive surgery. If negative on 23andMe but strong family history: get full BRCA sequencing through a genetic counselor. For everyone: maintain healthy weight, limit alcohol, exercise regularly." },
-      { name: "Blood Pressure", score: 2,
-        what: "Multiple genes affect blood pressure, including AGT (angiotensinogen), AT1R (angiotensin receptor), and ADD1 (salt sensitivity). Your genetic variants at these loci determine your baseline predisposition.",
-        signs: "Usually silent until damage occurs (hence 'the silent killer'). Headaches, nosebleeds, and shortness of breath only at very high levels. Get it measured regularly.",
-        prevent: "Limit sodium intake (especially if salt-sensitive), regular exercise, maintain healthy weight, DASH diet, manage stress, limit alcohol, adequate potassium/magnesium intake. Home monitoring is cheap and effective for tracking trends." },
       { name: "Statin Myopathy (SLCO1B1)", score: statinRisk,
         what: "SLCO1B1 encodes a transporter that moves statins from your bloodstream into your liver (where they work). The C allele reduces this transport, causing statins to accumulate in blood and muscle tissue. CT = 4.5x myopathy risk with simvastatin, CC = 16.9x risk.",
         signs: "Muscle pain, weakness, tenderness, or cramps after starting a statin (especially simvastatin at high doses). Rarely, severe rhabdomyolysis (muscle breakdown).",
@@ -3205,7 +3015,7 @@ function renderCharts(snps) {
         what: "IL-6 is a pro-inflammatory cytokine; IL-10 is anti-inflammatory. Your genetic combination determines your baseline inflammatory tendency. High IL-6 + low IL-10 = a pro-inflammatory profile that may increase risk of cardiovascular disease, autoimmune conditions, and slower recovery from injury.",
         signs: "Chronic low-grade inflammation often has no obvious symptoms but shows up as elevated CRP on blood tests, joint stiffness, fatigue, or frequent infections.",
         prevent: "Omega-3 fatty acids (EPA/DHA from fish oil or algae), turmeric/curcumin, regular moderate exercise (anti-inflammatory), adequate sleep (7-8h), stress management, Mediterranean diet, limit refined sugar and processed foods. If your CRP is chronically elevated, work with a doctor on root causes." }
-    ].map(i => `<div class="risk-legend-item">
+    ].filter(i => i.score !== null).map(i => `<div class="risk-legend-item">
       <div class="rl-name">${i.name} (Score: ${i.score}/10)</div>
       <div class="rl-what"><strong>What it is:</strong> ${i.what}</div>
       <div class="rl-signs"><strong>How it shows up:</strong> ${i.signs}</div>
@@ -3272,10 +3082,9 @@ const SUPPLEMENT_DB = [
           const a1298c = all['rs1801131'] || '';
           const homo = c677t === 'AA';
           const het677 = c677t === 'GA' || c677t === 'AG';
-          const has1298 = a1298c !== 'TT' && a1298c !== '' && a1298c !== '--';
-          if (homo) return { verdict: 'recommended', priority: 10, text: `Your MTHFR is homozygous C677T (${c677t}), reducing enzyme activity to ~30%. You convert folic acid very poorly. <strong>Methylfolate (5-MTHF) bypasses this entirely</strong> and is strongly recommended over folic acid. Typical dose: 400-800 mcg/day. Pair with methylcobalamin (B12).` };
-          if (het677 && has1298) return { verdict: 'recommended', priority: 8, text: `Compound heterozygous: C677T (${c677t}) + A1298C (${a1298c}). Combined reduction in methylation. <strong>Methylfolate is recommended</strong> as your preferred folate form. Consider 400 mcg/day with B12.` };
-          if (het677) return { verdict: 'beneficial', priority: 5, text: `One copy of C677T (${c677t}). MTHFR at ~65% activity. Methylfolate is a better choice than folic acid, though your enzyme still works reasonably well. Consider it if homocysteine is elevated.` };
+          const has1298 = ['GG', 'GT'].includes(a1298c);
+          if (homo) return { verdict: 'beneficial', priority: 5, text: `Homozygous MTHFR C677T (${c677t}). Methylfolate is a reasonable folate source, but the CDC says people with this variant can also process folic acid. Total folate intake matters more than the form.` };
+          if (het677) return { verdict: 'neutral', priority: 2, text: `One copy of C677T (${c677t}${has1298 ? `, plus A1298C ${a1298c}` : ''}). Any form of folate works. Methylfolate is optional.` };
           return { verdict: 'neutral', priority: 1, text: `Your MTHFR is normal (${c677t}). You convert folic acid to methylfolate efficiently. Either form of folate works for you, though methylfolate is never a bad choice.` };
         }
       }
@@ -3297,8 +3106,7 @@ const SUPPLEMENT_DB = [
       { snps: ['rs601338'], gene: 'FUT2',
         assess: (all) => {
           const fut2 = all['rs601338'] || '';
-          if (fut2 === 'GG') return { verdict: 'recommended', priority: 8, text: `You are a <strong>non-secretor</strong> (FUT2 GG). Non-secretors have significantly lower B12 absorption from food due to altered gut microbiome composition. <strong>B12 supplementation is especially important for you.</strong> Sublingual or high-dose oral forms bypass some absorption issues.` };
-          return { verdict: 'neutral', priority: 0, text: `Secretor status (${fut2}): normal B12 absorption expected from food sources.` };
+          return { verdict: 'neutral', priority: 0, text: `${fut2 === 'AA' ? 'Non-secretor' : 'Secretor'} (FUT2 ${fut2}). Non-secretors tend to have slightly higher B12 blood levels in large studies, so this is no reason to take extra B12.` };
         }
       }
     ]
@@ -3326,7 +3134,7 @@ const SUPPLEMENT_DB = [
       { snps: ['rs1801133'], gene: 'MTHFR',
         assess: (all) => {
           const c677t = all['rs1801133'] || '';
-          if (c677t === 'AA' || c677t === 'AG' || c677t === 'GA') return { verdict: 'beneficial', priority: 5, text: `B6 is a cofactor in the homocysteine-to-cysteine pathway (transsulfuration). With MTHFR variants (${c677t}), homocysteine may accumulate. <strong>B6 provides an alternate route to clear homocysteine.</strong> P5P (pyridoxal-5-phosphate) is the active form. 25-50 mg/day.` };
+          if (c677t === 'AA' || c677t === 'AG' || c677t === 'GA') return { verdict: 'beneficial', priority: 5, text: `B6 is a cofactor in the homocysteine-to-cysteine pathway (transsulfuration). With MTHFR variants (${c677t}), homocysteine may accumulate. <strong>B6 provides an alternate route to clear homocysteine.</strong> Food usually covers it. Long-term high-dose B6 can cause nerve damage; the EFSA upper limit is 12 mg/day.` };
           return { verdict: 'neutral', priority: 0, text: `Normal MTHFR. B6 is broadly useful for neurotransmitter synthesis but no specific genetic urgency.` };
         }
       },
@@ -3371,8 +3179,8 @@ const SUPPLEMENT_DB = [
           const r358 = all['rs429358'] || '';
           const r7412 = all['rs7412'] || '';
           const hasE4 = r358 === 'CT' || r358 === 'CC';
-          if (hasE4) return { verdict: 'recommended', priority: 9, text: `APOE e4 carrier (rs429358: ${r358}). <strong>DHA is critical for you.</strong> APOE e4 impairs brain cholesterol transport and amyloid clearance. DHA supports neuronal membrane integrity and has shown neuroprotective effects specifically in e4 carriers. 1-2g EPA+DHA daily from fish oil or algae oil. This is one of your most actionable supplements.` };
-          return { verdict: 'beneficial', priority: 4, text: `APOE e3 (no e4 risk allele). Omega-3s are broadly anti-inflammatory and support cardiovascular and brain health, though you lack the APOE-specific urgency.` };
+          if (hasE4) return { verdict: 'beneficial', priority: 5, text: `APOE e4 carrier (rs429358: ${r358}). Eating fish is linked to better brain health, but supplement trials have not shown that omega-3 prevents Alzheimer's.` };
+          return { verdict: 'beneficial', priority: 4, text: `No APOE e4 allele. Omega-3s are broadly anti-inflammatory and support cardiovascular and brain health, though you lack the APOE-specific urgency.` };
         }
       },
       { snps: ['rs1800795'], gene: 'IL-6',
@@ -3399,7 +3207,7 @@ const SUPPLEMENT_DB = [
       { snps: ['rs174547'], gene: 'FADS1',
         assess: (all) => {
           const fads1 = all['rs174547'] || '';
-          if (fads1 === 'TT') return { verdict: 'recommended', priority: 8, text: `Poor omega-3/6 converter (FADS1 ${fads1}). <strong>You cannot efficiently convert plant ALA (flax, chia) to EPA/DHA.</strong> Pre-formed EPA/DHA from fish oil or algae oil is essential, not optional. Do not rely on plant omega-3 sources.` };
+          if (fads1 === 'CC') return { verdict: 'recommended', priority: 8, text: `Poor omega-3/6 converter (FADS1 ${fads1}). <strong>You cannot efficiently convert plant ALA (flax, chia) to EPA/DHA.</strong> Pre-formed EPA/DHA from fish oil or algae oil is essential, not optional. Do not rely on plant omega-3 sources.` };
           if (fads1 === 'CT' || fads1 === 'TC') return { verdict: 'beneficial', priority: 5, text: `Intermediate FADS1 (${fads1}). Plant omega-3 conversion is reduced. Pre-formed EPA/DHA is more reliable than flaxseed for you.` };
           return null;
         }
@@ -3421,7 +3229,7 @@ const SUPPLEMENT_DB = [
       { snps: ['rs2187668'], gene: 'HLA-DQ2.5',
         assess: (all) => {
           const hla = all['rs2187668'] || '';
-          if (hla === 'AG' || hla === 'GA' || hla === 'AA' || hla === 'AC' || hla === 'CA') return { verdict: 'beneficial', priority: 5, text: `HLA-DQ2.5 carrier: elevated celiac risk. Vitamin D3 supports intestinal barrier integrity and modulates the autoimmune response. Important for gut health in individuals with celiac-risk HLA types.` };
+          if (hla.includes('T')) return { verdict: 'beneficial', priority: 5, text: `HLA-DQ2.5 carrier: elevated celiac risk. Vitamin D3 supports intestinal barrier integrity and modulates the autoimmune response. Important for gut health in individuals with celiac-risk HLA types.` };
           return null;
         }
       }
@@ -3464,8 +3272,8 @@ const SUPPLEMENT_DB = [
       { snps: ['rs4149056'], gene: 'SLCO1B1',
         assess: (all) => {
           const slco = all['rs4149056'] || '';
-          if (slco === 'CC') return { verdict: 'recommended', priority: 9, text: `Homozygous SLCO1B1 variant (${slco}). <strong>If you take statins, CoQ10 is strongly recommended.</strong> Your genotype causes statins to accumulate in muscle tissue (16.9x myopathy risk with simvastatin). Statins also deplete CoQ10. 100-200 mg ubiquinol daily helps protect against statin-induced muscle damage.` };
-          if (slco === 'CT' || slco === 'TC') return { verdict: 'recommended', priority: 7, text: `Heterozygous SLCO1B1 (${slco}). 4.5x increased statin myopathy risk. <strong>CoQ10 supplementation is recommended if on statins.</strong> 100 mg ubiquinol daily.` };
+          if (slco === 'CC') return { verdict: 'beneficial', priority: 3, text: `Homozygous SLCO1B1 variant (${slco}). The proven step is choosing the right statin and dose with your doctor. Trials of CoQ10 for statin muscle symptoms are mixed.` };
+          if (slco === 'CT' || slco === 'TC') return { verdict: 'beneficial', priority: 3, text: `Heterozygous SLCO1B1 (${slco}). Muscle side effects are more likely on simvastatin. Trials of CoQ10 for statin muscle symptoms are mixed; ask your doctor about statin choice first.` };
           return { verdict: 'neutral', priority: 1, text: `Normal SLCO1B1 (${slco}). CoQ10 is still a good antioxidant for energy production but you have no special statin-related need.` };
         }
       }
@@ -3509,7 +3317,7 @@ const SUPPLEMENT_DB = [
       { snps: ['rs671'], gene: 'ALDH2',
         assess: (all) => {
           const aldh2 = all['rs671'] || '';
-          if (aldh2 === 'AG' || aldh2 === 'GA' || aldh2 === 'AA') return { verdict: 'recommended', priority: 8, text: `ALDH2 deficient (${aldh2}). You accumulate acetaldehyde (toxic). <strong>NAC binds acetaldehyde directly and supports its clearance.</strong> If you ever consume alcohol, NAC taken beforehand can help reduce acetaldehyde damage. Also supports glutathione which is depleted by acetaldehyde.` };
+          if (aldh2 === 'AG' || aldh2 === 'GA' || aldh2 === 'AA') return { verdict: 'caution', priority: 8, text: `ALDH2 deficient (${aldh2}). You accumulate acetaldehyde (toxic). <strong>No supplement makes drinking safe for you.</strong> Alcohol raises esophageal cancer risk sharply with this genotype. Drinking little or none is the step that matters.` };
           return null;
         }
       },
@@ -3707,21 +3515,6 @@ const SUPPLEMENT_DB = [
     ]
   },
   {
-    name: 'Astragalus',
-    aliases: ['astragalus', 'astragalus root', 'astragalus membranaceus', 'ta-65'],
-    category: 'Longevity',
-    genes: [
-      { snps: ['rs10936599'], gene: 'TERT',
-        assess: (all) => {
-          const tert = all['rs10936599'] || '';
-          if (tert === 'TT') return { verdict: 'recommended', priority: 7, text: `Shorter telomere genotype (TERT ${tert}). <strong>Astragalus contains cycloastragenol, which has been shown to activate telomerase in some studies.</strong> This is directly relevant to your shorter-telomere genetics. Combined with exercise, sleep, and stress management for telomere preservation.` };
-          if (tert === 'CT' || tert === 'TC') return { verdict: 'beneficial', priority: 4, text: `One shorter-telomere allele (TERT ${tert}). Astragalus may support telomere maintenance. Modest evidence but reasonable.` };
-          return { verdict: 'neutral', priority: 1, text: `Longer telomere genotype. Astragalus is an adaptogen with immune-supporting properties but telomere urgency is low.` };
-        }
-      }
-    ]
-  },
-  {
     name: 'Folic Acid',
     aliases: ['folic acid', 'folacin', 'pteroylglutamic acid'],
     category: 'B Vitamins',
@@ -3729,8 +3522,7 @@ const SUPPLEMENT_DB = [
       { snps: ['rs1801133', 'rs1801131'], gene: 'MTHFR',
         assess: (all) => {
           const c677t = all['rs1801133'] || '';
-          if (c677t === 'AA') return { verdict: 'avoid', priority: 9, text: `Homozygous MTHFR C677T (${c677t}). <strong>Avoid synthetic folic acid.</strong> Your enzyme converts it at only ~30% efficiency, causing unmetabolized folic acid (UMFA) to accumulate in your blood. UMFA may block folate receptors and has been associated with immune suppression and masking B12 deficiency. <strong>Use methylfolate (5-MTHF) instead.</strong>` };
-          if (c677t === 'AG' || c677t === 'GA') return { verdict: 'caution', priority: 6, text: `One MTHFR C677T copy (${c677t}). Your folic acid conversion is reduced to ~65%. Methylfolate is preferred, especially at higher doses. Low-dose folic acid from fortified foods is manageable.` };
+          if (c677t.includes('A')) return { verdict: 'neutral', priority: 1, text: `MTHFR C677T (${c677t}). The CDC says common MTHFR variants are <strong>not a reason to avoid folic acid</strong>. It is the only folate form shown to help prevent neural tube defects in pregnancy.` };
           return { verdict: 'neutral', priority: 0, text: `Normal MTHFR (${c677t}). You convert folic acid fine. Either form works.` };
         }
       }
@@ -3809,15 +3601,15 @@ const SUPPLEMENT_DB = [
       { snps: ['rs1050450'], gene: 'GPX1',
         assess: (all) => {
           const gpx = all['rs1050450'] || '';
-          if (gpx === 'TT') return { verdict: 'recommended', priority: 8, text: `Lowest GPX1 activity (${gpx}). Glutathione peroxidase is selenium-dependent. <strong>Selenium supplementation directly increases your GPX1 function.</strong> 200 mcg/day from selenomethionine. One Brazil nut per day provides ~70-90 mcg.` };
-          if (gpx === 'CT' || gpx === 'TC') return { verdict: 'beneficial', priority: 5, text: `Reduced GPX1 (${gpx}). Selenium supports your remaining enzyme capacity. 100-200 mcg/day.` };
+          if (gpx === 'AA') return { verdict: 'neutral', priority: 2, text: `GPX1 ${gpx}: somewhat lower activity. The enzyme needs selenium, but extra selenium only helps if you are low. Test first: long-term use of 200 mcg/day has been linked to type 2 diabetes in people who were not deficient.` };
+          if (gpx === 'AG') return { verdict: 'neutral', priority: 2, text: `GPX1 ${gpx}: somewhat lower activity. The enzyme needs selenium, but extra selenium only helps if you are low. Test first: long-term use of 200 mcg/day has been linked to type 2 diabetes in people who were not deficient.` };
           return { verdict: 'neutral', priority: 1, text: `Normal GPX1. Selenium is important for thyroid and immune function. 55-100 mcg/day from diet is usually sufficient.` };
         }
       },
       { snps: ['rs4880'], gene: 'SOD2',
         assess: (all) => {
           const sod2 = all['rs4880'] || '';
-          if (sod2 === 'CC') return { verdict: 'beneficial', priority: 4, text: `Reduced SOD2 (Val/Val, ${sod2}). Selenium supports the broader antioxidant network compensating for lower mitochondrial superoxide clearance.` };
+          if (sod2 === 'AA') return { verdict: 'beneficial', priority: 4, text: `Reduced SOD2 (Val/Val, ${sod2}). Selenium supports the broader antioxidant network compensating for lower mitochondrial superoxide clearance.` };
           return null;
         }
       }
@@ -3852,7 +3644,7 @@ const SUPPLEMENT_DB = [
           if (v1 === 'TT') poor += 2;
           if (v2 === 'AT' || v2 === 'TA') poor += 1;
           if (v2 === 'TT') poor += 2;
-          if (poor >= 3) return { verdict: 'recommended', priority: 8, text: `Poor beta-carotene converter (BCMO1 ${v1}/${v2}). <strong>You cannot rely on plant sources (carrots, sweet potatoes) for vitamin A.</strong> Preformed retinol from animal sources (liver, eggs, dairy) or supplements (retinyl palmitate 3000-5000 IU) is necessary. Do not exceed 10,000 IU/day unless directed by a doctor.` };
+          if (poor >= 3) return { verdict: 'beneficial', priority: 5, text: `Poor beta-carotene converter (BCMO1 ${v1}/${v2}). <strong>You cannot rely on plant sources (carrots, sweet potatoes) for vitamin A.</strong> Include eggs, dairy or fish. <strong>Do not take retinol supplements if you are or could become pregnant</strong> unless a doctor says so: high doses cause birth defects.` };
           if (poor >= 1) return { verdict: 'beneficial', priority: 5, text: `Reduced beta-carotene conversion (BCMO1 ${v1}/${v2}). Include some preformed retinol in your diet. Eggs and dairy provide modest amounts.` };
           return { verdict: 'neutral', priority: 0, text: `Normal BCMO1. You convert beta-carotene efficiently. Plant sources of vitamin A are fine.` };
         }
@@ -3867,7 +3659,7 @@ const SUPPLEMENT_DB = [
       { snps: ['rs1799983'], gene: 'NOS3',
         assess: (all) => {
           const nos3 = all['rs1799983'] || '';
-          if (nos3 === 'TT' || nos3 === 'GG') return { verdict: 'recommended', priority: 7, text: `Reduced eNOS / nitric oxide production (NOS3 ${nos3}). <strong>Citrulline (converts to arginine, then NO) and dietary nitrates (beetroot juice) bypass eNOS to boost NO levels.</strong> Improves blood flow, exercise performance, and blood pressure. 6-8g citrulline or 500ml beetroot juice pre-workout.` };
+          if (nos3 === 'TT') return { verdict: 'recommended', priority: 7, text: `Reduced eNOS / nitric oxide production (NOS3 ${nos3}). <strong>Citrulline (converts to arginine, then NO) and dietary nitrates (beetroot juice) bypass eNOS to boost NO levels.</strong> Improves blood flow, exercise performance, and blood pressure. 6-8g citrulline or 500ml beetroot juice pre-workout.` };
           if (nos3 === 'GT' || nos3 === 'TG') return { verdict: 'beneficial', priority: 5, text: `Intermediate eNOS (${nos3}). Citrulline and beetroot support NO production. Helpful for exercise performance and blood pressure.` };
           return { verdict: 'beneficial', priority: 3, text: `Normal eNOS. Citrulline and beetroot still improve exercise performance through NO pathways.` };
         }
@@ -3886,18 +3678,10 @@ const SUPPLEMENT_DB = [
     aliases: ['resveratrol', 'trans-resveratrol', 'pterostilbene'],
     category: 'Longevity',
     genes: [
-      { snps: ['rs3758391'], gene: 'SIRT1',
-        assess: (all) => {
-          const sirt1 = all['rs3758391'] || '';
-          if (sirt1 === 'TT') return { verdict: 'beneficial', priority: 5, text: `Normal SIRT1 expression (${sirt1}). Resveratrol activates SIRT1, potentially mimicking caloric restriction benefits. May be more impactful for you since your baseline SIRT1 is not already elevated. 150-500 mg/day. Evidence is stronger in animal models than humans.` };
-          if (sirt1 === 'CT' || sirt1 === 'TC' || sirt1 === 'CC') return { verdict: 'neutral', priority: 2, text: `Enhanced SIRT1 expression (${sirt1}). You already have elevated SIRT1 activity. Resveratrol adds modest additional activation. Lower priority than for TT carriers.` };
-          return { verdict: 'neutral', priority: 2, text: `Resveratrol is a SIRT1 activator with anti-inflammatory and antioxidant properties. Evidence is mixed at supplement doses.` };
-        }
-      },
       { snps: ['rs2802292'], gene: 'FOXO3',
         assess: (all) => {
           const foxo3 = all['rs2802292'] || '';
-          if (foxo3 === 'TT') return { verdict: 'beneficial', priority: 4, text: `Reference FOXO3 (${foxo3}). Resveratrol indirectly activates FOXO3 through SIRT1-mediated deacetylation. May help compensate for not carrying the longevity allele.` };
+          return { verdict: 'neutral', priority: 1, text: `FOXO3 ${foxo3}. Resveratrol has not been shown to extend life or prevent disease in people, whatever the genotype.` };
           return null;
         }
       }
@@ -3919,51 +3703,8 @@ const SUPPLEMENT_DB = [
       { snps: ['rs1800566'], gene: 'NQO1',
         assess: (all) => {
           const nqo1 = all['rs1800566'] || '';
-          if (nqo1 === 'TT') return { verdict: 'recommended', priority: 7, text: `No NQO1 activity (${nqo1}). Sulforaphane strongly induces NQO1 through Nrf2. While your NQO1 protein is unstable, maximizing expression through Nrf2 activation may provide some residual function.` };
-          if (nqo1 === 'CT' || nqo1 === 'TC') return { verdict: 'beneficial', priority: 5, text: `Reduced NQO1 (${nqo1}). Sulforaphane's Nrf2 activation helps maximize your remaining NQO1 capacity.` };
-          return null;
-        }
-      }
-    ]
-  },
-  {
-    name: 'Tryptophan / 5-HTP',
-    aliases: ['tryptophan', 'l-tryptophan', '5-htp', '5htp', '5-hydroxytryptophan'],
-    category: 'Mental Health',
-    genes: [
-      { snps: ['rs4570625'], gene: 'TPH2',
-        assess: (all) => {
-          const tph2 = all['rs4570625'] || '';
-          if (tph2 === 'TT') return { verdict: 'recommended', priority: 7, text: `Lowest TPH2 activity (${tph2}). Reduced brain serotonin synthesis. <strong>Tryptophan (serotonin precursor) or 5-HTP (bypasses the rate-limiting step) can directly increase substrate availability.</strong> 5-HTP: 50-100 mg/day. Do NOT combine with SSRIs (serotonin syndrome risk).` };
-          if (tph2 === 'GT' || tph2 === 'TG') return { verdict: 'beneficial', priority: 5, text: `Mildly reduced TPH2 (${tph2}). Tryptophan-rich foods (turkey, eggs, cheese) or low-dose 5-HTP may support serotonin levels. Do not combine with SSRIs.` };
-          return { verdict: 'neutral', priority: 1, text: `Normal TPH2. Standard serotonin synthesis. Tryptophan from diet is sufficient.` };
-        }
-      },
-      { snps: ['rs25531'], gene: 'SLC6A4',
-        assess: (all) => {
-          const sert = all['rs25531'] || '';
-          if (sert === 'GG' || sert === 'CC') return { verdict: 'beneficial', priority: 4, text: `Short/Short serotonin transporter (${sert}). Lower serotonin reuptake. Increasing serotonin availability through tryptophan/5-HTP may help, but monitor carefully as the system is already sensitized.` };
-          return null;
-        }
-      }
-    ]
-  },
-  {
-    name: 'Niacin (Vitamin B3 / NMN / NR)',
-    aliases: ['niacin', 'vitamin b3', 'b3', 'nicotinamide', 'nmn', 'nicotinamide mononucleotide', 'nr', 'nicotinamide riboside', 'nad+', 'nad'],
-    category: 'Longevity',
-    genes: [
-      { snps: ['rs3758391'], gene: 'SIRT1',
-        assess: (all) => {
-          const sirt1 = all['rs3758391'] || '';
-          if (sirt1 === 'CT' || sirt1 === 'TC' || sirt1 === 'CC') return { verdict: 'beneficial', priority: 5, text: `Enhanced SIRT1 (${sirt1}). SIRT1 consumes NAD+ as a cofactor. Higher SIRT1 activity means higher NAD+ demand. <strong>NMN or NR supplementation ensures your elevated SIRT1 has adequate NAD+ fuel.</strong> 250-500 mg NMN or NR daily.` };
-          return { verdict: 'beneficial', priority: 3, text: `Normal SIRT1. NAD+ precursors (NMN, NR) support cellular energy, DNA repair, and sirtuin activity. NAD+ declines ~50% between ages 40-60. Supplementation helps maintain levels.` };
-        }
-      },
-      { snps: ['rs10936599'], gene: 'TERT',
-        assess: (all) => {
-          const tert = all['rs10936599'] || '';
-          if (tert === 'TT' || tert === 'CT' || tert === 'TC') return { verdict: 'beneficial', priority: 4, text: `Shorter telomere genotype (TERT ${tert}). NAD+ supports PARP1 (DNA repair) and sirtuins, both of which protect telomeres from accelerated shortening.` };
+          if (nqo1 === 'AA') return { verdict: 'recommended', priority: 7, text: `No NQO1 activity (${nqo1}). Sulforaphane strongly induces NQO1 through Nrf2. While your NQO1 protein is unstable, maximizing expression through Nrf2 activation may provide some residual function.` };
+          if (nqo1 === 'AG') return { verdict: 'beneficial', priority: 5, text: `Reduced NQO1 (${nqo1}). Sulforaphane's Nrf2 activation helps maximize your remaining NQO1 capacity.` };
           return null;
         }
       }
@@ -3977,15 +3718,15 @@ const SUPPLEMENT_DB = [
       { snps: ['rs964184'], gene: 'APOA5',
         assess: (all) => {
           const apoa5 = all['rs964184'] || '';
-          if (apoa5 === 'GG') return { verdict: 'recommended', priority: 8, text: `Highest triglycerides genotype (APOA5 ${apoa5}). <strong>Niacin (nicotinic acid) is one of the most effective triglyceride-lowering agents.</strong> Reduces TG by 20-50% and raises HDL by 15-35%. 500-2000 mg/day (titrate up slowly to manage flushing). Discuss with doctor.` };
-          if (apoa5 === 'CG' || apoa5 === 'GC') return { verdict: 'beneficial', priority: 5, text: `Elevated triglycerides genotype (APOA5 ${apoa5}). Niacin can help normalize triglycerides alongside diet changes.` };
-          return { verdict: 'neutral', priority: 1, text: `Normal triglycerides. Niacin is less necessary but still raises HDL effectively.` };
+          if (apoa5 === 'GG') return { verdict: 'neutral', priority: 1, text: `Triglycerides tend to run higher (APOA5 ${apoa5}). High-dose niacin is no longer recommended for most people: large trials found no heart benefit and real side effects. Get a lipid panel and discuss options with your doctor.` };
+          if (apoa5 === 'CG') return { verdict: 'neutral', priority: 1, text: `Triglycerides tend to run higher (APOA5 ${apoa5}). High-dose niacin is no longer recommended for most people: large trials found no heart benefit and real side effects. Get a lipid panel and discuss options with your doctor.` };
+          return { verdict: 'neutral', priority: 0, text: `No raised triglycerides from this marker. High-dose niacin has no proven heart benefit.` };
         }
       },
       { snps: ['rs708272'], gene: 'CETP',
         assess: (all) => {
           const cetp = all['rs708272'] || '';
-          if (cetp === 'GG') return { verdict: 'beneficial', priority: 5, text: `Lower HDL genotype (CETP ${cetp}). Niacin is the most effective HDL-raising agent and may be particularly valuable for you.` };
+          if (cetp === 'GG') return { verdict: 'neutral', priority: 1, text: `HDL tends to run lower (CETP ${cetp}). Niacin raises HDL, but large trials found that did not prevent heart attacks.` };
           return null;
         }
       }
@@ -4032,6 +3773,7 @@ function analyzeSupplementForUser(supp, snps) {
   const verdictRank = { avoid: 5, recommended: 4, caution: 3, beneficial: 2, neutral: 1 };
 
   for (const geneEntry of supp.genes) {
+    if (!geneEntry.snps.every(id => snps[id])) continue; // never read a missing marker as normal
     const assess = geneEntry.assess(snps);
     if (!assess) continue;
     results.push({ gene: geneEntry.gene, snps: geneEntry.snps, ...assess });
@@ -4217,7 +3959,7 @@ function exportForLLMs() {
       if (!hasAny) continue;
       result = def.interpret(g, snps);
     } else {
-      result = def.interpret(g, snps);
+      result = def.interpret(forInterpret(g), snps);
     }
     if (!result) continue;
     const displayG = result.genotype || g;
@@ -4234,31 +3976,17 @@ function exportForLLMs() {
   // --- Neurotransmitter Profile ---
   lines.push('## Neurotransmitter Profile (1-10 scale, 5 = population average)');
   lines.push('');
-  const comt = snps['rs4680'] || '';
-  const dopClearance = comt === 'GG' ? 9 : comt === 'AA' ? 2 : 5;
-  const bdnf = snps['rs6265'] || '';
-  const bdnfScore = bdnf === 'CC' ? 9 : bdnf === 'TT' ? 3 : 6;
-  const oxtr = snps['rs53576'] || '';
-  const oxtrScore = oxtr === 'GG' ? 9 : oxtr === 'AA' ? 3 : 6;
-  const drd2 = snps['rs1800497'] || '';
-  const drd2Score = drd2 === 'GG' ? 8 : drd2 === 'AA' ? 3 : 5;
-  const oprm = snps['rs1799971'] || '';
-  const oprmScore = oprm === 'AA' ? 5 : oprm === 'GG' ? 8 : 6;
-  const dbh = snps['rs1611115'] || '';
-  const dbhScore = dbh === 'CC' ? 8 : dbh === 'TT' ? 3 : 5;
-  const serotonin = snps['rs6311'] || '';
-  const serScore = (serotonin === 'CT' || serotonin === 'TC') ? 5 : serotonin === 'CC' ? 7 : 4;
+  const { dopClearance, bdnfScore, oxtrScore, drd2Score, oprmScore, dbhScore } = neuroScores(snps);
 
   const neuroProfile = [
     { name: 'Dopamine Clearance (COMT)', score: dopClearance },
-    { name: 'Serotonin Signaling (HTR2A)', score: serScore },
     { name: 'Norepinephrine Synthesis (DBH)', score: dbhScore },
     { name: 'BDNF Plasticity', score: bdnfScore },
     { name: 'Opioid Sensitivity (OPRM1)', score: oprmScore },
     { name: 'Oxytocin Sensitivity (OXTR)', score: oxtrScore },
     { name: 'D2 Receptor Density (DRD2)', score: drd2Score }
   ];
-  for (const n of neuroProfile) {
+  for (const n of neuroProfile.filter(n => n.score !== null)) {
     const bar = '\u2588'.repeat(n.score) + '\u2591'.repeat(10 - n.score);
     lines.push(`- **${n.name}:** ${n.score}/10 ${bar}`);
   }
@@ -4267,18 +3995,7 @@ function exportForLLMs() {
   // --- Risk Scores ---
   lines.push('## Health Risk Scores (1-10 scale, 1 = low, 10 = high)');
   lines.push('');
-  const fto = snps['rs9939609'] || '';
-  const ftoRisk = fto === 'TT' ? 1 : fto === 'AA' ? 8 : 4;
-  const tcf = snps['rs7903146'] || '';
-  const t2dRisk = tcf === 'CC' ? 1 : tcf === 'TT' ? 8 : 5;
-  const fvl = snps['rs6025'] || '';
-  const fvlRisk = fvl === 'CC' ? 1 : fvl === 'TT' ? 9 : 5;
-  const apoeR358 = snps['rs429358'] || '';
-  const apoeRisk = apoeR358 === 'CC' ? 9 : apoeR358 === 'CT' ? 6 : 3;
-  const slco = snps['rs4149056'] || '';
-  const statinRisk = slco === 'TT' ? 1 : slco === 'CC' ? 9 : 5;
-  const il6 = snps['rs1800795'] || '';
-  const inflRisk = il6 === 'GG' ? 6 : il6 === 'CC' ? 2 : 4;
+  const { apoeRisk, t2dRisk, ftoRisk, fvlRisk, statinRisk, inflRisk } = riskScores(snps);
 
   const risks = [
     { name: "Alzheimer's (APOE)", score: apoeRisk },
@@ -4288,7 +4005,7 @@ function exportForLLMs() {
     { name: 'Statin Myopathy (SLCO1B1)', score: statinRisk },
     { name: 'Inflammation (IL-6)', score: inflRisk }
   ];
-  for (const r of risks) {
+  for (const r of risks.filter(r => r.score !== null)) {
     const level = r.score <= 3 ? 'LOW' : r.score <= 6 ? 'MODERATE' : 'ELEVATED';
     lines.push(`- **${r.name}:** ${r.score}/10 (${level})`);
   }
@@ -4418,7 +4135,8 @@ dropZone.addEventListener('drop', e => {
 });
 fileInput.addEventListener('change', e => { if (e.target.files.length) handleFile(e.target.files[0]); });
 
-const CACHE_KEY = 'genome_dashboard_data';
+const CACHE_KEY = 'genome_dashboard_data_v2';
+try { localStorage.removeItem('genome_dashboard_data'); } catch (e) { /* storage unavailable */ }
 
 function handleFile(file) {
   document.getElementById('upload-screen').style.display = 'none';
@@ -4429,50 +4147,17 @@ function handleFile(file) {
     document.getElementById('loading-status').textContent = 'Analyzing variants...';
     setTimeout(() => {
       const data = parseGenomeFile(e.target.result);
+      if (!Object.keys(data.snps).length) {
+        document.getElementById('loading-status').textContent = 'No readable markers found in this file. Unzip it first, and check that it is a raw DNA export. VCF files need rsIDs. Reload the page to try again.';
+        return;
+      }
       // Cache the parsed data (only the SNPs we care about + chr counts, not the full file)
       try {
         const cacheData = { snps: {}, chrCounts: data.chrCounts, totalSNPs: data.totalSNPs, format: data.format, cachedAt: new Date().toISOString() };
         // Store only the SNPs from our database + a few extras for charts, keep cache small
         const neededIds = new Set();
         SNP_DB.forEach(s => { neededIds.add(s.id); if (s.multi) s.multi.forEach(m => neededIds.add(m)); });
-        // Also store some extras used in charts/summaries
-        // Core SNPs for charts, summaries, and supplement analyzer
-        ['rs429358','rs7412','rs4680','rs6265','rs53576','rs1800497','rs1799971','rs1611115','rs6311','rs9939609','rs7903146','rs6025','rs4149056','rs1800795','rs8176719','rs8176746','rs1801133','rs1801131','rs601338','rs1800629','rs671','rs4988235','rs762551','rs9923231','rs1815739','rs1801260','rs10936599','rs2187668','rs1800562','rs1800407','rs12896399','rs16891982','rs1393350',
-        // Pharma expanded
-        'rs4244285','rs12248560','rs1065852','rs1799853','rs1057910','rs776746','rs3918290','rs887829','rs2032582','rs4986893',
-        'rs3745274','rs1799930','rs1142345','rs1801272','rs12979860','rs6746030','rs8065080',
-        // Cardiovascular
-        'rs1333049','rs10455872','rs1800896','rs1799752','rs5186','rs708272','rs1799983',
-        'rs11591147','rs12916','rs6511720','rs12740374','rs964184',
-        'rs1229984','rs16969968',
-        // Mental health
-        'rs25531','rs1360780','rs6323','rs6295','rs4570625',
-        // Autoimmune
-        'rs13202464','rs2476601','rs3087243','rs7574865','rs2004640',
-        // Detox
-        'rs4880','rs1695','rs1800566','rs1050450','rs1056806',
-        // Nutrigenomics
-        'rs7501331','rs12934922','rs2228570','rs2282679','rs12325817','rs33972313','rs602662',
-        'rs174547','rs1805313','rs10830963',
-        // Hormones
-        'rs6152','rs2234693','rs700518','rs523349','rs6166',
-        // Cancer + DNA repair
-        'rs2279744','rs16897117','rs1800734','rs2228001','rs4646903',
-        // Cardiovascular wave 2
-        'rs2200733',
-        // HFE H63D
-        'rs1799945',
-        // Longevity
-        'rs2802292','rs3758391','rs2542052',
-        // Thyroid
-        'rs965513','rs1991517',
-        // Sleep expanded
-        'rs73598374','rs57875989','rs4753426',
-        // Cognition
-        'rs363050','rs6994992',
-        // Identity expanded
-        'rs1805007','rs1805008'
-        ].forEach(id => neededIds.add(id));
+        SUPPLEMENT_DB.forEach(s => s.genes.forEach(e => e.snps.forEach(id => neededIds.add(id))));
         for (const id of neededIds) {
           if (data.snps[id]) cacheData.snps[id] = data.snps[id];
         }
