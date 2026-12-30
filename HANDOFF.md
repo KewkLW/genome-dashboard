@@ -68,7 +68,7 @@ Each entry in `SNP_DB`:
 
 ## What's NOT Done / Future Ideas
 
-- **More SNPs:** The database has ~30 entries covering the highest-impact variants. There are hundreds more well-studied SNPs that could be added (see the SNP research agent output in the conversation for a massive list). Adding a new one is just pushing to `SNP_DB`
+- **More SNPs:** see README for how to add one. Every card must pass `node --test test/*.test.js`
 - **AncestryDNA format:** Parser supports it but hasn't been heavily tested. The comma-separated format should work but edge cases may exist
 - **Ancestry/haplogroup analysis:** Y-DNA and mtDNA haplogroup determination was not implemented. 23andMe uses internal IDs (not rsIDs) for many of these markers, making it harder to parse from raw data
 - **GitHub Pages:** Not enabled yet. Could be turned on in repo settings for instant hosting
