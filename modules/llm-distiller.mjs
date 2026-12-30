@@ -125,11 +125,11 @@ export function distillGenomeForLLM(genomeInput, {
 
   // --- Polygenic Scores Section ---
   if (tier === 'longevity' || tier === 'doctor' || tier === 'full') {
-    lines.push(`## Polygenic Risk & Trait Percentiles (${popCode}-Normalized Mini-PRS)`);
+    lines.push(`## Illustrative Top-Locus Polygenic Summaries (${popCode} Reference — Not Clinical Percentiles)`);
     lines.push('');
     for (const s of prs.scores) {
-      if (s.percentile === null) continue;
-      lines.push(`- **${s.name}:** ${s.percentile}th percentile (Z = ${s.zScore}, ${s.tier}) · matched ${s.matchedVariants}/${s.totalVariants} loci · Track: ${s.labsToTrack.join(', ')}`);
+      if (s.zScore === null) continue;
+      lines.push(`- **${s.name}:** ${s.band} · ${s.effectAlleleCount}/${s.maxAlleleCount} effect alleles across ${s.matchedVariants}/${s.totalVariants} loci · Track: ${s.labsToTrack.join(', ')}`);
     }
     lines.push('');
   }
@@ -164,17 +164,17 @@ export function distillGenomeForLLM(genomeInput, {
 
   // --- Ancestry / Haplogroups / Archaic (Full tier) ---
   if (tier === 'full') {
-    lines.push('## Ancestry Affinity, Haplogroups & Archaic DNA');
+    lines.push('## Ancestry Affinity, Haplogroups & Archaic Tag SNPs');
     lines.push('');
     if (ancestry.reliable) {
-      const top = ancestry.ranked.filter(r => r.pct >= 1).map(r => `${r.code} ${r.pct}%`).join(' · ');
-      lines.push(`- **AIM Continental Affinity (${ancestry.testedAIMs}/${ancestry.totalAIMs} markers):** ${top}`);
+      const top = ancestry.ranked.filter(r => r.pct >= 5).map(r => `${r.code}: ${r.band} (${r.rangeLabel})`).join(' · ');
+      lines.push(`- **Coarse AIM Continental Affinity (${ancestry.testedAIMs}/${ancestry.totalAIMs} markers):** ${top}`);
     }
     lines.push(`- **Inferred Sex:** ${haplo.inferredSex}`);
     if (haplo.yDNA.available) lines.push(`- **Paternal Y-DNA:** ${haplo.yDNA.haplogroup} (${haplo.yDNA.region})`);
     if (haplo.mtDNA.available) lines.push(`- **Maternal mtDNA:** ${haplo.mtDNA.haplogroup} (${haplo.mtDNA.region})`);
     if (archaic.testedCount > 0) {
-      lines.push(`- **Archaic / Neanderthal Tag Panel:** ${archaic.neanderthalCopies} Neanderthal copies across ${archaic.neanderthalTested} tested loci${archaic.estimatedNeanderthalPct ? ` (~${archaic.estimatedNeanderthalPct}% illustrative estimate)` : ''}`);
+      lines.push(`- **Archaic Tag SNP Count:** ${archaic.neanderthalCopies}/${archaic.neanderthalMaxPossible} Neanderthal tag alleles across ${archaic.neanderthalTested} tested loci (tag count only, not genome-wide ancestry %)`);
     }
     lines.push('');
   }

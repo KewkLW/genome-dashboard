@@ -192,6 +192,7 @@ export function calculateBundledPRS(genomeInput, ancestry = 'EUR') {
     let mean = 0;
     let variance = 0;
     let matched = 0;
+    let effectAlleleCount = 0;
     const details = [];
 
     for (const v of model.variants) {
@@ -201,10 +202,11 @@ export function calculateBundledPRS(genomeInput, ancestry = 'EUR') {
         details.push({ rsid: v.rsid, gene: v.gene, genotype: '--', dosage: null, contribution: 0, matched: false });
         continue;
       }
-      // Handle hemizygous X-linked calls (length 1) cleanly as 0 or 2 diploid-equivalent or 1x
+      // Handle hemizygous X-linked calls (length 1) cleanly as 0 or 2 diploid-equivalent
       const dosage = res.genotype.length === 1 ? res.dosage * 2 : res.dosage;
       const contrib = dosage * v.w;
       rawScore += contrib;
+      effectAlleleCount += dosage;
       mean += 2 * p * v.w;
       variance += 2 * p * (1 - p) * v.w * v.w;
       matched++;
@@ -223,20 +225,21 @@ export function calculateBundledPRS(genomeInput, ancestry = 'EUR') {
 
     const sd = Math.sqrt(variance);
     const zScore = sd > 0 && matched >= 3 ? +((rawScore - mean) / sd).toFixed(2) : null;
-    const percentile = zScore !== null ? Math.round(normalCDF(zScore) * 100) : null;
 
-    let tier = 'Insufficient Data';
+    // 6-12 loci CANNOT produce a clinical percentile; report coarse illustrative band + allele count only!
+    let band = 'Insufficient Data';
     let tierClass = 'neutral';
-    if (percentile !== null) {
+    let bandMeterPct = 0;
+    if (zScore !== null) {
       if (model.direction === 'higher_is_protective') {
-        if (percentile >= 75) { tier = 'Favorable (Top 25%)'; tierClass = 'favorable'; }
-        else if (percentile <= 25) { tier = 'Lower Genetic Buffer'; tierClass = 'elevated'; }
-        else { tier = 'Average'; tierClass = 'average'; }
+        if (zScore >= 1.0) { band = 'Higher Protective Count (Illustrative)'; tierClass = 'favorable'; bandMeterPct = 82; }
+        else if (zScore <= -1.0) { band = 'Lower Protective Count (Illustrative)'; tierClass = 'elevated'; bandMeterPct = 22; }
+        else { band = 'Typical Range (Illustrative)'; tierClass = 'average'; bandMeterPct = 50; }
       } else {
-        if (percentile >= 85) { tier = 'Elevated (Top 15%)'; tierClass = 'high'; }
-        else if (percentile >= 65) { tier = 'Above Average'; tierClass = 'elevated'; }
-        else if (percentile <= 25) { tier = 'Lower Than Average'; tierClass = 'favorable'; }
-        else { tier = 'Average'; tierClass = 'average'; }
+        if (zScore >= 1.5) { band = 'Higher Top-Locus Burden (Illustrative)'; tierClass = 'high'; bandMeterPct = 86; }
+        else if (zScore >= 0.75) { band = 'Above Typical (Illustrative)'; tierClass = 'elevated'; bandMeterPct = 68; }
+        else if (zScore <= -0.75) { band = 'Lower Top-Locus Burden (Illustrative)'; tierClass = 'favorable'; bandMeterPct = 22; }
+        else { band = 'Typical Range (Illustrative)'; tierClass = 'average'; bandMeterPct = 50; }
       }
     }
 
@@ -249,16 +252,20 @@ export function calculateBundledPRS(genomeInput, ancestry = 'EUR') {
       description: model.description,
       labsToTrack: model.labsToTrack,
       ancestryUsed: pop,
+      illustrative: true,
       matchedVariants: matched,
       totalVariants: model.variants.length,
       coveragePct: Math.round((matched / model.variants.length) * 100),
+      effectAlleleCount,
+      maxAlleleCount: matched * 2,
       rawScore: +rawScore.toFixed(4),
       populationMean: +mean.toFixed(4),
       populationSD: +sd.toFixed(4),
       zScore,
-      percentile,
-      tier,
+      band,
+      tier: band,
       tierClass,
+      bandMeterPct,
       details,
     };
   });
@@ -266,7 +273,7 @@ export function calculateBundledPRS(genomeInput, ancestry = 'EUR') {
   return {
     ancestry: pop,
     scores,
-    disclaimer: 'Bundled mini-PRS panels aggregate top independent GWAS loci and normalize dynamically for chip coverage and ancestry. For full genome-wide PRS (100k–1M+ SNPs), drop an official PGS Catalog scoring file below or use imputed WGS data.',
+    disclaimer: 'Illustrative top-locus summaries (6–12 variants each) — NOT clinical polygenic risk percentiles. Published genome-wide PRS models (e.g. CAD, T2D) aggregate 100,000–1,000,000+ variants. Drop an official PGS Catalog scoring file below for larger scores.',
   };
 }
 
@@ -348,7 +355,7 @@ export async function scoreCustomPGSFile(genomeInput, pgsFileOrText, filename = 
   }
 
   const sd = Math.sqrt(variance);
-  const zScore = afCount >= Math.max(10, matchedRows * 0.5) && sd > 0
+  const zScore = matchedRows >= 100 && afCount >= matchedRows * 0.5 && sd > 0
     ? +((rawScore - mean) / sd).toFixed(2)
     : null;
 

@@ -129,36 +129,90 @@ test('pgx-engine: CPIC star-allele calling, cis deduplication, CYP2D6 CNV honest
   assert.equal(simva.length, 1);
   assert.equal(simva[0].status, 'avoid');
 
+  // Clopidogrel IM is 'adjust' (not 'avoid') and carries explicit do-not-stop safety guidance
   const clopi = searchMedications(pgx, 'clopidogrel');
-  assert.equal(clopi[0].status, 'avoid');
+  assert.equal(clopi[0].status, 'adjust');
+  assert.match(clopi[0].guidance, /Do NOT stop/i);
+
+  // DPYD palindromic rs67376798 surfaces strandWarning & ambiguous flag
+  const pgxDpydPal = analyzePharmacogenomics({ rs67376798: 'TT', rs3918290: 'CC' });
+  assert.equal(pgxDpydPal.geneMap.DPYD.ambiguous, true);
+  assert.match(pgxDpydPal.geneMap.DPYD.strandWarning, /Palindromic/i);
+
+  // CYP1A2 AC/CC is softened to Non-Inducible Baseline (never "Slow Metabolizer")
+  const pgx1a2 = analyzePharmacogenomics({ rs762551: 'CC' });
+  assert.doesNotMatch(pgx1a2.geneMap.CYP1A2.phenotype, /Slow Metabolizer/i);
+  assert.match(pgx1a2.geneMap.CYP1A2.phenotype, /Non-Inducible/i);
 });
 
-test('ancestry-haplo: AIM EM admixture, haplogroups, archaic & ROH', async () => {
-  const { analyzeAncestry, analyzeHaplogroups, analyzeArchaic, analyzeROH } = await modPromise;
+test('ancestry-haplo: Y-tree uniqueness, ancestral pruning, rCRS mtDNA reachability, no fake Neanderthal % & AIM CIs', async () => {
+  const { analyzeAncestry, analyzeHaplogroups, analyzeArchaic, analyzeROH, Y_TREE } = await modPromise;
+
+  // Every Y-tree rsID must be unique and have explicit anc !== der
+  const seenY = new Set();
+  function walkCheck(n) {
+    for (const s of n.snps || []) {
+      assert.ok(s.anc && s.der && s.anc !== s.der, `Invalid anc/der on ${s.name}`);
+      if (s.rsid) {
+        assert.ok(!seenY.has(s.rsid), `Duplicate Y rsID: ${s.rsid}`);
+        seenY.add(s.rsid);
+      }
+    }
+    for (const c of n.children || []) walkCheck(c);
+  }
+  walkCheck(Y_TREE);
+
+  // All-ancestral Y markers MUST NOT call any subclade
+  const allAncestralY = {
+    rs9306841: 'C', rs2032597: 'A', rs2032658: 'A', rs9786184: 'C',
+    rs9786153: 'T', rs34276300: 'C', rs11799226: 'C',
+  };
+  const ancY = analyzeHaplogroups({ snps: allAncestralY, yCalls: { 21380200: 'G' }, chrCounts: { Y: 500 } });
+  assert.equal(ancY.yDNA.id, 'Y');
+  assert.match(ancY.yDNA.haplogroup, /Undetermined/);
+
+  // Ancestral parent (R1b-P312=C) must prune child even if child has a spurious derived base
+  const pruned = analyzeHaplogroups({
+    snps: { rs2032658: 'G', rs2032624: 'C', rs9786184: 'A', rs9786153: 'C', rs34276300: 'C', rs11799226: 'G' },
+    chrCounts: { Y: 500 },
+  });
+  assert.equal(pruned.yDNA.id, 'R1b-M269');
+
   const eurSnps = {
     rs1426654: 'AA', rs16891982: 'GG', rs2814778: 'TT', rs3827760: 'AA',
     rs17822931: 'CC', rs4988235: 'AA', rs12913832: 'GG', rs1800414: 'TT',
     rs671: 'GG', rs1229984: 'CC', rs1042602: 'AA', rs12203592: 'CT',
     rs12896399: 'TT', rs601338: 'AG', rs1871534: 'CC', rs1545397: 'AA',
-    // Y-DNA R1b-L21
-    rs2032652: 'G', rs9786184: 'C', rs34276300: 'A', rs11799226: 'G',
-    // mtDNA H (rCRS: 73A + 2706A)
-    rs3087742: 'A', rs2854128: 'A', rs2853495: 'A',
+    // True derived path to R1b-L21 (M207=G, M173=C, M343=A, M269=C, L23=A, P312=A, L21=G)
+    rs2032658: 'G', rs2032624: 'C', rs9786184: 'A', rs9786153: 'C', rs9785971: 'A', rs34276300: 'A', rs11799226: 'G',
     // Archaic
     rs10774671: 'GG', rs10490770: 'TT', rs2153271: 'CT', rs4833095: 'CC',
   };
   const anc = analyzeAncestry(eurSnps);
   assert.equal(anc.reliable, true);
   assert.equal(anc.closestCode, 'EUR');
-  assert.ok(anc.proportions.EUR.pct > 75);
+  assert.ok(anc.proportions.EUR.ciLow < 100, '24 AIMs must include an uncertainty band, not zero-width 100%');
+  assert.equal(anc.proportions.EUR.band, 'Predominant');
 
-  const hap = analyzeHaplogroups({ snps: eurSnps, chrCounts: { Y: 500, MT: 200 } });
-  assert.equal(hap.inferredSex, 'XY (Male)');
-  assert.equal(hap.yDNA.id, 'R1b-L21');
-  assert.ok(hap.mtDNA.haplogroup.includes('H'));
+  // Verify every major rCRS mtDNA clade is reachable via mtCalls
+  const mtH = analyzeHaplogroups({ snps: eurSnps, mtCalls: { 73: 'A', 2706: 'A', 11719: 'A', 12705: 'C', 15043: 'G', 16223: 'C' }, chrCounts: { Y: 500, MT: 200 } });
+  assert.equal(mtH.inferredSex, 'XY (Male)');
+  assert.equal(mtH.yDNA.id, 'R1b-L21');
+  assert.match(mtH.mtDNA.haplogroup, /Macro-Haplogroup H/);
 
+  const mtJT = analyzeHaplogroups({ snps: {}, mtCalls: { 73: 'G', 2706: 'G', 11251: 'G', 15452: 'A', 10398: 'G', 12705: 'C' } });
+  assert.match(mtJT.mtDNA.haplogroup, /Macro-Haplogroup J/);
+
+  const mtM = analyzeHaplogroups({ snps: {}, mtCalls: { 15043: 'A', 12705: 'T', 16223: 'T', 73: 'G', 2706: 'G' } });
+  assert.match(mtM.mtDNA.haplogroup, /Macro-Haplogroup M/);
+
+  const mtUK = analyzeHaplogroups({ snps: {}, mtCalls: { 11467: 'G', 12308: 'G', 12372: 'A', 2706: 'G', 12705: 'C' } });
+  assert.match(mtUK.mtDNA.haplogroup, /U \/ K/);
+
+  // Archaic panel must report factual tag counts ONLY — never estimatedNeanderthalPct
   const arc = analyzeArchaic(eurSnps);
   assert.equal(arc.neanderthalCopies, 5);
+  assert.equal('estimatedNeanderthalPct' in arc, false);
 
   const positions = { '1': Array.from({ length: 60 }, (_, i) => [1_000_000 + i * 50_000, 0]) };
   const roh = analyzeROH({ snps: eurSnps, positions });
@@ -167,7 +221,7 @@ test('ancestry-haplo: AIM EM admixture, haplogroups, archaic & ROH', async () =>
   assert.ok(roh.totalROHMb >= 2.9);
 });
 
-test('prs-engine: bundled PRS normalization & custom PGS Catalog scoring', async () => {
+test('prs-engine: bundled mini-PRS reports coarse illustrative bands (no fake percentile) & custom PGS Catalog scoring', async () => {
   const { calculateBundledPRS, scoreCustomPGSFile } = await modPromise;
   const snps = {
     rs1333049: 'CC', rs10455872: 'AG', rs12740374: 'GG', rs6511720: 'GG',
@@ -177,7 +231,10 @@ test('prs-engine: bundled PRS normalization & custom PGS Catalog scoring', async
   };
   const prs = calculateBundledPRS(snps, 'EUR');
   const cad = prs.scores.find(s => s.id === 'MINI_CAD');
-  assert.ok(cad.percentile >= 80, `Expected high CAD percentile, got ${cad.percentile}`);
+  assert.equal(cad.illustrative, true);
+  assert.equal('percentile' in cad, false, '6-12 locus mini-PRS must not output an exact percentile');
+  assert.ok(cad.effectAlleleCount > 0 && cad.maxAlleleCount === cad.matchedVariants * 2);
+  assert.match(cad.band, /Illustrative/);
 
   const customPgs = [
     '#pgs_id=PGS_TEST_001',
@@ -191,6 +248,7 @@ test('prs-engine: bundled PRS normalization & custom PGS Catalog scoring', async
   const scored = await scoreCustomPGSFile(snps, customPgs, 'PGS_TEST_001.txt');
   assert.equal(scored.matchedVariants, 3);
   assert.equal(scored.flippedVariants, 1);
+  assert.equal(scored.percentile, null, 'Small custom PGS (<100 variants) must not claim a percentile');
   assert.ok(Math.abs(scored.rawScore - (2 * 0.25 + 1 * 0.40 + 2 * 0.10)) < 1e-4);
 });
 

@@ -132,7 +132,8 @@ async function handleToolCall(name, args = {}) {
       archaic: {
         neanderthalCopies: archaic.neanderthalCopies,
         neanderthalTested: archaic.neanderthalTested,
-        estimatedNeanderthalPct: archaic.estimatedNeanderthalPct,
+        neanderthalMaxPossible: archaic.neanderthalMaxPossible,
+        note: archaic.note,
       },
       roh: {
         available: roh.available,

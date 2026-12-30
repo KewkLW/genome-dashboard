@@ -211,7 +211,7 @@ export const COMPOSITE_PANELS = [
       { rsid: 'rs4343', gene: 'ACE (I/D proxy)', ref: 'A', risk: 'G', weight: 1, label: 'G tags D-allele (power/strength); A tags I-allele (endurance)' },
       { rsid: 'rs8192678', gene: 'PPARGC1A (PGC-1a)', ref: 'C', risk: 'T', weight: 1, label: 'Gly482Ser — mitochondrial biogenesis & aerobic trainability (C=higher baseline)' },
       { rsid: 'rs12722', gene: 'COL5A1', ref: 'C', risk: 'T', weight: 1, label: 'TT linked to stiffer tendons & higher Achilles/soft-tissue injury risk' },
-      { rsid: 'rs1800012', gene: 'COL1A1', ref: 'G', risk: 'T', weight: 1, label: 'T allele associated with lower ACL/cruciate ligament tear risk' },
+      { rsid: 'rs1800012', gene: 'COL1A1', ref: 'C', risk: 'A', weight: 1, label: 'A allele (forward strand GRCh37) associated with lower ACL/cruciate ligament tear risk' },
       { rsid: 'rs143383', gene: 'GDF5', ref: 'G', risk: 'A', weight: 1, label: 'A allele associated with knee/hip joint wear & tendinopathy sensitivity' },
       { rsid: 'rs17602729', gene: 'AMPD1', ref: 'G', risk: 'A', weight: 1, label: 'Q12X — carriers may experience faster fatigue/cramping during intense bursts' },
       { rsid: 'rs1049434', gene: 'MCT1 (SLC16A1)', ref: 'A', risk: 'T', weight: 1, label: 'Lactate transport out of muscle (A=faster lactate clearance)' },

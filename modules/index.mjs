@@ -24,13 +24,13 @@ import { CARRIER_PANEL, OFFSPRING_TRAITS } from './compare-engine.mjs';
  */
 export function collectExtendedRsids() {
   const ids = new Set([
-    // Key Y-DNA & mtDNA diagnostic rsIDs
-    'rs9306841','rs2032631','rs3893','rs2032654','rs13447352','rs2032636','rs9786184',
-    'rs2032597','rs2032658','rs9341296','rs17307294','rs13447354','rs9341313','rs2032604',
-    'rs9341278','rs2032678','rs17250804','rs8179021','rs2032652','rs17250535','rs3908',
-    'rs9786153','rs9786076','rs16981293','rs34276300','rs11799226','rs1236440','rs34283263',
-    'rs2853493','rs2853498','rs2853499','rs3915952','rs3088309','rs3087742','rs2854128',
-    'rs2853495','rs28357684','rs2854122','rs2853513',
+    // Ensembl GRCh37 + ISOGG verified Y-DNA rsIDs
+    'rs9306841','rs9785941','rs2032654','rs2032636','rs2032597','rs9341296','rs17307294',
+    'rs13447352','rs9341313','rs2032604','rs9341278','rs8179021','rs2032658','rs2032624',
+    'rs17250535','rs2020857','rs9786184','rs9786153','rs9785971','rs16981293','rs34276300',
+    'rs11799226','rs1236440',
+    // Ensembl GRCh37 verified active mtDNA rsIDs
+    'rs2854128','rs2853826','rs2853493','rs2853495','rs2853498','rs2853499','rs2853513',
     // Sensitive / distiller rsIDs
     'rs429358','rs7412','rs6025','rs1800562','rs17879961','rs36053993',
   ]);

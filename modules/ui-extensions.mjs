@@ -147,6 +147,9 @@ export function mountExtendedPanels(containerEl, genomeInput) {
     const meds = searchMedications(pgx, query);
     const pane = containerEl.querySelector('#gd-pane-pgx');
     pane.innerHTML = `
+      <div class="gd-card" style="margin-bottom:14px;border-color:rgba(249,115,22,0.45);">
+        <div class="gd-sub"><strong>Medication Safety Notice:</strong> ${esc(pgx.safetyNotice)}</div>
+      </div>
       <div class="gd-row">
         <input class="gd-input" id="gdMedSearch" placeholder="Search medication, drug class, or gene (e.g. statin, SSRI, codeine, CYP2C19)..." value="${esc(query)}" />
         <span class="gd-sub">${meds.length} medications · ${pgx.summary.genesTested}/${pgx.summary.totalGenes} CPIC genes tested</span>
@@ -168,6 +171,7 @@ export function mountExtendedPanels(containerEl, genomeInput) {
             <div class="gd-card">
               <h4><span>${esc(g.gene)}</span><span class="gd-badge gd-b-${esc(g.severity)}">${esc(g.diplotype)}</span></h4>
               <div class="gd-sub"><strong>${esc(g.phenotype)}</strong> · Coverage: ${g.testedCount}/${g.totalMarkers} (${g.coveragePct}%)</div>
+              ${g.strandWarning ? `<div class="gd-sub" style="margin-top:6px;color:#fde047;"><strong>Strand Warning:</strong> ${esc(g.strandWarning)}</div>` : ''}
               <div class="gd-sub" style="margin-top:6px;"><em>Blind spots:</em> ${esc(g.blindSpots)}</div>
             </div>
           `).join('')}
@@ -190,20 +194,23 @@ export function mountExtendedPanels(containerEl, genomeInput) {
     prs = calculateBundledPRS(genome, activeAncestry);
     const pane = containerEl.querySelector('#gd-pane-prs');
     pane.innerHTML = `
+      <div class="gd-card" style="margin-bottom:14px;">
+        <div class="gd-sub">${esc(prs.disclaimer)}</div>
+      </div>
       <div class="gd-row">
-        <label class="gd-sub">Reference Population Normalization:
+        <label class="gd-sub">Reference Population:
           <select id="gdPrsPop" class="gd-btn" style="margin-left:6px;">
             ${['EUR','AFR','EAS','SAS','AMR'].map(p => `<option value="${p}" ${p === activeAncestry ? 'selected' : ''}>${p}</option>`).join('')}
           </select>
         </label>
-        <span class="gd-sub">Auto-detected: ${esc(ancestry.closestCode || 'EUR')} · Dynamically normalized to matched chip variants</span>
+        <span class="gd-sub">Auto-selected: ${esc(ancestry.closestCode || 'EUR')} · Illustrative top-locus allele burden (not clinical percentiles)</span>
       </div>
       <div class="gd-grid" style="margin-bottom:18px;">
         ${prs.scores.map(s => `
           <div class="gd-card">
-            <h4><span>${esc(s.name)}</span><span class="gd-badge gd-b-${esc(s.tierClass)}">${s.percentile !== null ? `${s.percentile}th %ile` : 'N/A'}</span></h4>
-            <div class="gd-bar-wrap"><div class="gd-bar-fill" style="width:${s.percentile ?? 0}%;background:${s.tierClass === 'high' ? '#ef4444' : s.tierClass === 'elevated' ? '#f97316' : s.tierClass === 'favorable' ? '#22c55e' : '#6366f1'};"></div></div>
-            <div class="gd-sub"><strong>${esc(s.tier)}</strong> (Z = ${s.zScore ?? '?'}, matched ${s.matchedVariants}/${s.totalVariants} loci)</div>
+            <h4><span>${esc(s.name)}</span><span class="gd-badge gd-b-${esc(s.tierClass)}">${s.effectAlleleCount}/${s.maxAlleleCount} alleles</span></h4>
+            <div class="gd-bar-wrap"><div class="gd-bar-fill" style="width:${s.bandMeterPct ?? 0}%;background:${s.tierClass === 'high' ? '#ef4444' : s.tierClass === 'elevated' ? '#f97316' : s.tierClass === 'favorable' ? '#22c55e' : '#6366f1'};"></div></div>
+            <div class="gd-sub"><strong>${esc(s.band)}</strong> · matched ${s.matchedVariants}/${s.totalVariants} loci</div>
             <div class="gd-sub" style="margin-top:6px;">${esc(s.description)}</div>
             <div class="gd-sub" style="margin-top:6px;"><strong>Track Labs:</strong> ${esc(s.labsToTrack.join(', '))}</div>
           </div>
@@ -269,10 +276,10 @@ export function mountExtendedPanels(containerEl, genomeInput) {
   containerEl.querySelector('#gd-pane-ancestry').innerHTML = `
     <div class="gd-grid">
       <div class="gd-card">
-        <h4><span>Continental AIM Affinity</span><span class="gd-badge gd-b-average">${ancestry.testedAIMs}/${ancestry.totalAIMs} AIMs</span></h4>
+        <h4><span>Coarse Continental AIM Affinity</span><span class="gd-badge gd-b-average">${ancestry.testedAIMs}/${ancestry.totalAIMs} AIMs</span></h4>
         <div style="margin:10px 0;">${renderPcaSvg(ancestry)}</div>
         ${(ancestry.ranked || []).map(r => `
-          <div class="gd-sub" style="display:flex;justify-content:space-between;"><span>${esc(r.label)}</span><strong>${r.pct}%</strong></div>
+          <div class="gd-sub" style="display:flex;justify-content:space-between;"><span>${esc(r.label)}</span><strong>${esc(r.band)} (${esc(r.rangeLabel)})</strong></div>
           <div class="gd-bar-wrap"><div class="gd-bar-fill" style="width:${r.pct}%;background:${r.color};"></div></div>
         `).join('')}
         <div class="gd-sub" style="margin-top:8px;">${esc(ancestry.note)}</div>
@@ -288,8 +295,8 @@ export function mountExtendedPanels(containerEl, genomeInput) {
           : `<div class="gd-sub" style="margin-top:6px;">${esc(roh.note)}</div>`}
       </div>
       <div class="gd-card">
-        <h4><span>Neanderthal & Archaic Markers</span><span class="gd-badge gd-b-average">${archaic.neanderthalCopies} copies</span></h4>
-        <div class="gd-sub" style="margin-bottom:8px;">Detected ${archaic.neanderthalCopies} Neanderthal tag alleles across ${archaic.neanderthalTested} tested loci${archaic.estimatedNeanderthalPct ? ` (illustrative index ~${archaic.estimatedNeanderthalPct}%)` : ''}.</div>
+        <h4><span>Neanderthal & Archaic Tag SNPs</span><span class="gd-badge gd-b-average">${archaic.neanderthalCopies}/${archaic.neanderthalMaxPossible} tag alleles</span></h4>
+        <div class="gd-sub" style="margin-bottom:8px;">Detected <strong>${archaic.neanderthalCopies}</strong> Neanderthal tag alleles out of ${archaic.neanderthalMaxPossible} possible across ${archaic.neanderthalTested} tested loci. ${esc(archaic.note)}</div>
         <ul class="gd-list">
           ${archaic.findings.filter(f => f.tested).map(f => `
             <li><strong>${esc(f.title)}</strong> (<span class="gd-mono">${esc(f.rsid)}: ${esc(f.genotype)}</span>, ${f.copies}/2 ${esc(f.origin)}) — ${esc(f.effect)}</li>

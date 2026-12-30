@@ -4180,11 +4180,13 @@ async function handleFile(file) {
         return;
       }
 
-      // Enrich with positional ROH / build metadata when extended modules are available
+      // Enrich with positional ROH / haploid Y & MT rCRS coordinates / build metadata
       if (extMod && extMod.parseRawGenomeText) {
         try {
           const enriched = extMod.parseRawGenomeText(rawText, { collectPositions: true });
           data.positions = enriched.positions;
+          data.yCalls = enriched.yCalls;
+          data.mtCalls = enriched.mtCalls;
           data.build = enriched.build;
           data.qc = enriched.qc;
         } catch (e) { /* non-fatal */ }
@@ -4193,6 +4195,19 @@ async function handleFile(file) {
       // Cache only the SNPs needed by core cards + supplements + extended modules (never the full 16MB file)
       try {
         const cacheData = { snps: {}, chrCounts: data.chrCounts, totalSNPs: data.totalSNPs, format: data.format, build: data.build || 37, cachedAt: new Date().toISOString() };
+        // Also persist the ~20 diagnostic rCRS mtDNA & GRCh37 Y-DNA coordinate calls for instant reload
+        if (data.mtCalls) {
+          cacheData.mtCalls = {};
+          for (const p of [73,2706,3010,4580,6776,10398,11251,11467,11719,12308,12372,12705,15043,15452,16223]) {
+            if (data.mtCalls[p]) cacheData.mtCalls[p] = data.mtCalls[p];
+          }
+        }
+        if (data.yCalls) {
+          cacheData.yCalls = {};
+          for (const p of [21778998,14096577,15467824,15027529,23244026,14847792,15022707,16638804,22749853,22741818,14969634,15469724,15018582,15581983,15026424,23473201,15030752,2887824,22739367,6753511,8796078,22157311,15654428,15333149,21380200]) {
+            if (data.yCalls[p]) cacheData.yCalls[p] = data.yCalls[p];
+          }
+        }
         const neededIds = new Set();
         SNP_DB.forEach(s => { neededIds.add(s.id); if (s.multi) s.multi.forEach(m => neededIds.add(m)); });
         SUPPLEMENT_DB.forEach(s => s.genes.forEach(e => e.snps.forEach(id => neededIds.add(id))));

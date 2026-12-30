@@ -211,7 +211,7 @@ export const PGX_GENES = [
       { rsid: 'rs67376798', allele: 'c.2846A>T', ref: 'T', alt: 'A', func: 'decreased', activity: 0.5, note: 'D949V (palindromic — check strand carefully)' },
       { rsid: 'rs56038477', allele: 'HapB3', ref: 'C', alt: 'T', func: 'decreased', activity: 0.5, note: 'c.1236G>A HapB3 tag (plus strand C>T)' },
     ],
-    callPhenotype(hits) {
+    callPhenotype(hits, allMarkers = []) {
       let penalty = 0;
       const found = [];
       for (const h of hits) {
@@ -220,11 +220,23 @@ export const PGX_GENES = [
           found.push(h.allele);
         }
       }
+      const palMarker = allMarkers.find(m => m.rsid === 'rs67376798' && m.tested && m.ambiguous);
+      const strandWarning = palMarker
+        ? `Palindromic A/T marker rs67376798 (c.2846A>T, genotype ${palMarker.genotype}) cannot be auto strand-corrected. Confirm strand & clinical DPYD genotyping prior to fluoropyrimidine therapy.`
+        : null;
       const score = Math.max(0, 2.0 - penalty);
-      const diplotype = found.length ? found.slice(0, 2).join('/') : 'Normal/Normal';
-      if (score <= 0.5) return { diplotype, phenotype: `Poor Metabolizer (AS ${score}) — CRITICAL`, code: 'PM', severity: 'high', activityScore: score };
-      if (score < 2.0) return { diplotype, phenotype: `Intermediate Metabolizer (AS ${score})`, code: 'IM', severity: 'high', activityScore: score };
-      return { diplotype, phenotype: 'Normal Metabolizer (AS 2.0)', code: 'NM', severity: 'normal', activityScore: 2.0 };
+      const diplotype = found.length ? found.slice(0, 2).join('/') : 'No Tested Variant Detected';
+      if (score <= 0.5) return { diplotype, phenotype: `Poor Metabolizer (AS ${score}) — CRITICAL`, code: 'PM', severity: 'high', activityScore: score, ambiguous: Boolean(palMarker), strandWarning };
+      if (score < 2.0) return { diplotype, phenotype: `Intermediate Metabolizer (AS ${score})`, code: 'IM', severity: 'high', activityScore: score, ambiguous: Boolean(palMarker), strandWarning };
+      return {
+        diplotype,
+        phenotype: palMarker ? 'No Tested Variant Detected (Verify Palindromic rs67376798 Strand)' : 'No Tested Variant Detected (AS 2.0* — untested variants not ruled out)',
+        code: 'NM',
+        severity: palMarker ? 'low' : 'normal',
+        activityScore: 2.0,
+        ambiguous: Boolean(palMarker),
+        strandWarning,
+      };
     },
   },
   {
@@ -283,17 +295,17 @@ export const PGX_GENES = [
   {
     gene: 'CYP1A2',
     name: 'Cytochrome P450 1A2',
-    role: 'Clears caffeine, melatonin, theophylline, clozapine, and olanzapine.',
-    blindSpots: 'rs762551 (*1F) measures inducibility (high enzyme activity in AA vs slower in AC/CC).',
+    role: 'Involved in clearance of caffeine, melatonin, theophylline, and clozapine.',
+    blindSpots: 'rs762551 (*1F) reflects enzyme inducibility (most strongly observed in smokers). Evidence linking AC/CC to slower caffeine clearance or cardiovascular risk in non-smokers is mixed/contested.',
     markers: [
-      { rsid: 'rs762551', allele: '*1F', ref: 'C', alt: 'A', func: 'inducible', note: 'AA = fast/inducible caffeine metabolizer; C = slower' },
+      { rsid: 'rs762551', allele: '*1F', ref: 'C', alt: 'A', func: 'inducible', note: 'AA = higher inducibility (especially in smokers); AC/CC = non-inducible baseline' },
     ],
     callPhenotype(hits) {
       const h = hits.find(x => x.rsid === 'rs762551');
       if (!h) return { diplotype: 'Unknown', phenotype: 'Not Tested', code: 'UNK', severity: 'normal' };
-      if (h.dosage === 2) return { diplotype: '*1F/*1F (AA)', phenotype: 'Rapid / Inducible Metabolizer', code: 'RM', severity: 'normal' };
-      if (h.dosage === 1) return { diplotype: '*1A/*1F (AC)', phenotype: 'Slow Metabolizer (Heterozygous)', code: 'IM', severity: 'low' };
-      return { diplotype: '*1A/*1A (CC)', phenotype: 'Slow Metabolizer', code: 'PM', severity: 'moderate' };
+      if (h.dosage === 2) return { diplotype: '*1F/*1F (AA)', phenotype: 'Inducible (*1F/*1F — mainly in smokers)', code: 'RM', severity: 'normal' };
+      if (h.dosage === 1) return { diplotype: '*1A/*1F (AC)', phenotype: 'Non-Inducible Baseline (AC)', code: 'IM', severity: 'normal' };
+      return { diplotype: '*1A/*1A (CC)', phenotype: 'Non-Inducible Baseline (CC)', code: 'PM', severity: 'normal' };
     },
   },
   {
@@ -348,8 +360,8 @@ export const MEDICATION_DB = [
     cpicLevel: 'A',
     evaluate: g => {
       const c = g.CYP2C19?.code;
-      if (c === 'PM') return { status: 'avoid', headline: 'Avoid — Severely Reduced Activation', guidance: 'CYP2C19 poor metabolizers cannot effectively activate clopidogrel, raising stent thrombosis/CV risk. CPIC recommends alternative antiplatelet (prasugrel or ticagrelor) if no contraindication.' };
-      if (c === 'IM') return { status: 'avoid', headline: 'Consider Alternative Antiplatelet', guidance: 'CYP2C19 intermediate metabolizers have reduced active metabolite formation. CPIC recommends prasugrel or ticagrelor for ACS/PCI patients when not contraindicated.' };
+      if (c === 'PM') return { status: 'avoid', headline: 'Discuss Alternative Antiplatelet Immediately', guidance: 'CYP2C19 poor metabolizers have severely reduced clopidogrel activation. CPIC recommends an alternative antiplatelet (prasugrel or ticagrelor) when not contraindicated. Do NOT stop taking clopidogrel without talking to your doctor.' };
+      if (c === 'IM') return { status: 'adjust', headline: 'Consider Alternative Antiplatelet (Discuss with Doctor)', guidance: 'CYP2C19 intermediate metabolizers have reduced active metabolite formation. CPIC recommends prasugrel or ticagrelor for ACS/PCI patients when not contraindicated. Do NOT stop or change clopidogrel without talking to your prescribing physician.' };
       return { status: 'standard', headline: 'Standard Dosing Expected', guidance: 'Normal or rapid CYP2C19 bioactivation of clopidogrel expected.' };
     },
   },
@@ -524,9 +536,10 @@ export const MEDICATION_DB = [
     cpicLevel: 'A',
     evaluate: g => {
       const c = g.DPYD?.code;
-      if (c === 'PM') return { status: 'avoid', headline: 'CRITICAL: AVOID — Life-Threatening Toxicity', guidance: 'DPYD poor metabolizers face severe/fatal hematologic and GI toxicity from 5-FU or capecitabine. CPIC recommends an alternative non-fluoropyrimidine regimen.' };
-      if (c === 'IM') return { status: 'adjust', headline: 'CRITICAL: Reduce Starting Dose by 50%', guidance: 'DPYD intermediate metabolizers require a 50% initial dose reduction per CPIC guidelines, with clinical confirmation prior to dosing.' };
-      return { status: 'standard', headline: 'No Tested DPYD Variants Detected', guidance: 'Standard dosing if clinically confirmed; consumer chips do not rule out all rare DPYD mutations.' };
+      const warn = g.DPYD?.strandWarning ? ` Note: ${g.DPYD.strandWarning}` : '';
+      if (c === 'PM') return { status: 'avoid', headline: 'CRITICAL: Discuss Alternative — Severe Toxicity Risk', guidance: `DPYD poor metabolizers face severe/fatal hematologic and GI toxicity from 5-FU or capecitabine. CPIC recommends an alternative non-fluoropyrimidine regimen.${warn}` };
+      if (c === 'IM') return { status: 'adjust', headline: 'CRITICAL: Discuss 50% Starting Dose Reduction', guidance: `DPYD intermediate metabolizers require a 50% initial dose reduction per CPIC guidelines, with clinical confirmation prior to dosing.${warn}` };
+      return { status: g.DPYD?.ambiguous ? 'caution' : 'standard', headline: g.DPYD?.ambiguous ? 'No Tested Variant — Confirm Palindromic rs67376798 Clinically' : 'No Tested DPYD Variants Detected', guidance: `Consumer chips do not rule out all rare DPYD mutations; confirm clinically prior to oncology therapy.${warn}` };
     },
   },
   {
@@ -633,14 +646,14 @@ export const MEDICATION_DB = [
     },
   },
   {
-    name: 'Caffeine / Melatonin (Metabolism)',
-    drugClass: 'Stimulant / Sleep Hormone',
+    name: 'Caffeine / Melatonin (CYP1A2 Inducibility)',
+    drugClass: 'Stimulant / Sleep Hormone (Informational)',
     genes: ['CYP1A2'],
     cpicLevel: 'Informational',
     evaluate: g => {
       const c = g.CYP1A2?.code;
-      if (c === 'PM' || c === 'IM') return { status: 'caution', headline: 'Slow CYP1A2 Clearance — Earlier Cutoff Advised', guidance: 'Caffeine stays elevated longer (cut off 8–10h before bed; >200mg/day associated with higher BP/MI risk in slow metabolizers). Exogenous melatonin may also linger into morning.' };
-      return { status: 'standard', headline: 'Rapid / Inducible Clearance', guidance: 'Fast CYP1A2 metabolism clears caffeine and melatonin efficiently.' };
+      if (c === 'RM') return { status: 'standard', headline: 'Inducible Variant (rs762551 AA)', guidance: 'Associated with higher CYP1A2 inducibility (primarily documented in smokers). Individual caffeine sensitivity still varies widely based on tolerance, sleep debt, and adenosine receptors.' };
+      return { status: 'standard', headline: 'Non-Inducible Baseline (rs762551 AC/CC)', guidance: 'Some observational studies suggest slightly slower caffeine clearance in non-inducible carriers, though the clinical effect in non-smokers is modest and contested. Track your own sleep and blood pressure response.' };
     },
   },
 ];
@@ -684,7 +697,7 @@ export function analyzePharmacogenomics(genomeInput) {
     }
 
     const called = testedCount > 0
-      ? def.callPhenotype(hits)
+      ? def.callPhenotype(hits, markerDetails)
       : { diplotype: 'Not Tested', phenotype: 'No Markers on Chip', code: 'UNTESTED', severity: 'normal' };
 
     const entry = {
@@ -731,6 +744,7 @@ export function analyzePharmacogenomics(genomeInput) {
     genes: geneList,
     geneMap: geneResults,
     medications,
+    safetyNotice: 'Educational pre-screen only. Never stop, start, or change any prescribed medication based on consumer chip data without consulting your prescribing physician or pharmacist.',
     summary: {
       genesTested: geneList.filter(g => g.testedCount > 0).length,
       totalGenes: geneList.length,

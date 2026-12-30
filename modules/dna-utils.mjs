@@ -99,12 +99,14 @@ export function normalizeChrom(name, isAncestry = false) {
  */
 export function extractGenome(input) {
   if (!input || typeof input !== 'object') {
-    return { snps: {}, positions: null, chrCounts: {}, totalSNPs: 0, format: 'Unknown', build: 37 };
+    return { snps: {}, positions: null, yCalls: null, mtCalls: null, chrCounts: {}, totalSNPs: 0, format: 'Unknown', build: 37 };
   }
   if (input.snps && typeof input.snps === 'object') {
     return {
       snps: input.snps,
       positions: input.positions || null,
+      yCalls: input.yCalls || null,
+      mtCalls: input.mtCalls || null,
       chrCounts: input.chrCounts || {},
       totalSNPs: input.totalSNPs || Object.keys(input.snps).length,
       format: input.format || 'Unknown',
@@ -114,6 +116,8 @@ export function extractGenome(input) {
   return {
     snps: input,
     positions: null,
+    yCalls: null,
+    mtCalls: null,
     chrCounts: {},
     totalSNPs: Object.keys(input).length,
     format: 'Map',
@@ -241,6 +245,8 @@ export function parseRawGenomeText(text, { collectPositions = true } = {}) {
   const snps = {};
   const chrCounts = {};
   const positions = collectPositions ? {} : null;
+  const yCalls = {};
+  const mtCalls = {};
 
   const intro = text.slice(0, 6000);
   const introLower = intro.toLowerCase();
@@ -337,6 +343,13 @@ export function parseRawGenomeText(text, { collectPositions = true } = {}) {
     snps[rsid] = gt;
     calledSNPs++;
 
+    // Record haploid Y and MT calls by coordinate (enables exact ISOGG / PhyloTree rCRS calling without retired rsIDs)
+    if (chr === 'Y' && Number.isFinite(posNum)) {
+      if (gt.length === 1 || gt[0] === gt[1]) yCalls[posNum] = gt[0];
+    } else if (chr === 'MT' && Number.isFinite(posNum)) {
+      if (gt.length === 1 || gt[0] === gt[1]) mtCalls[posNum] = gt[0];
+    }
+
     // Track autosomal heterozygosity & positions for ROH / QC
     if (chr !== 'X' && chr !== 'Y' && chr !== 'MT' && gt.length === 2) {
       if (gt[0] === gt[1]) homCount++;
@@ -352,6 +365,8 @@ export function parseRawGenomeText(text, { collectPositions = true } = {}) {
     snps,
     chrCounts,
     positions,
+    yCalls,
+    mtCalls,
     totalSNPs,
     format,
     build,
